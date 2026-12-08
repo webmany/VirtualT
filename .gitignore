@@ -1,0 +1,5 @@
+# build output
+obj/
+.dep/
+/virtualt
+/vt_client

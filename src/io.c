@@ -29,7 +29,7 @@
 
 
 #include <time.h>
-#ifdef __APPLE__
+#ifndef _WIN32
 #include <sys/time.h>
 #endif
 #include <stdio.h>
@@ -89,7 +89,7 @@ extern int		gRomBank;
 extern uchar    gQuad;
 int             gTDock = 1;
 extern RomDescription_t	*gStdRomDesc;
-void handle_wheel_keys(void);
+void handle_wheel_keys(void *);
 
 int gCapture = FALSE;
 /*
@@ -307,7 +307,7 @@ void update_keys(void)
 		gCapture = FALSE;
 	gDelayUpdateKeys = 0;
 	gDelayCount = 0;
-	handle_wheel_keys();
+	handle_wheel_keys(NULL);
 }
 
 void init_io(void)

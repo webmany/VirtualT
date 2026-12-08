@@ -24,7 +24,7 @@ Written:	11/13/09  Kenneth D. Pettit
 extern "C"
 {
 #include		"intelhex.h"
-char			path[512];
+extern char	path[512];		// defined in m100emu.c
 }
 
 static const char *gLoaderCode[] = {

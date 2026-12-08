@@ -43,6 +43,7 @@
 #include <unistd.h>
 #endif
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "VirtualT.h"
@@ -164,7 +165,7 @@ VT_Watch_Table::VT_Watch_Table(int x, int y, int w, int h) :
 
 	// Set the Start col for each field
 	m_ColStart[0] = x;
-	for (c = 1; c < 5; c++)
+	for (c = 0; c < 4; c++)
 		m_ColStart[c+1] = m_ColStart[c] + m_ColWidth[c];
 
 	// Create 5 boxes in the tile

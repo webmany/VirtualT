@@ -131,7 +131,7 @@ int str_to_i(const char *pStr);
 extern "C"
 {
 extern uchar			gReMem;			/* Flag indicating if ReMem emulation enabled */
-extern uchar			gRampac;
+extern int				gRampac;
 void			memory_monitor_cb(void);
 }
 
