@@ -7,8 +7,31 @@ It was written by Ken Pettit; version 1.7 (2015) is the last upstream
 release. The full manual is in [doc/](doc/) and the change history in
 [release.txt](release.txt).
 
-This fork keeps VirtualT building and running on current Linux and adds
-REX# support.
+This fork keeps VirtualT building and running on current Linux and macOS
+and adds REX# support.
+
+## Download (macOS)
+
+The [releases page](https://github.com/webmany/VirtualT/releases) has a
+universal macOS build (Apple silicon and Intel, macOS 11 or later):
+`VirtualT-1.7-fork.1-macos-universal.zip`. It holds `virtualt`,
+`vt_client` and the `ROMs` folder. Unzip it and start VirtualT from that
+folder, since VirtualT keeps its ROM, RAM and flash files in the folder it
+is started from:
+
+```bash
+cd VirtualT-1.7-fork.1-macos-universal
+./virtualt
+```
+
+The binaries are ad-hoc signed, not notarized. If macOS blocks them after
+the download, clear the quarantine flag once:
+
+```bash
+xattr -dr com.apple.quarantine VirtualT-1.7-fork.1-macos-universal
+```
+
+On Linux, build from source (below).
 
 ## Changes in this fork
 
@@ -31,6 +54,9 @@ REX# support.
   - failed reads returned stale bytes;
   - an interrupt taken twice inserted a stray byte.
 - **Icon and desktop launcher** for Linux (see below).
+- **Builds on current macOS**, for Apple silicon and Intel: PowerPC
+  support is gone, and `make` builds for each architecture FLTK has, so a
+  universal FLTK gives a universal binary (see below).
 
 ## Building on Linux
 
