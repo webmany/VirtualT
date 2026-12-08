@@ -65,10 +65,16 @@ double	sound_get_tone_control(void);
 extern	const unsigned char gRex148Image[16384];
 extern	const unsigned char gRex248Image[16384];
 extern	const unsigned char gRexDirectories[1152];
+extern	const unsigned char gRex149Image[24960];
+extern	const unsigned char gRex249Image[24960];
+extern	const unsigned char gRexN49Image[24960];
 
 extern	const unsigned char gTsDos100Image[21352];
 extern	const unsigned char gTsDos200Image[21346];
 extern	const unsigned char gTsDosNecImage[21344];
+extern	const unsigned char gTsDos100Tail[145];
+extern	const unsigned char gTsDos200Tail[145];
+extern	const unsigned char gTsDosNecTail[145];
 }
 
 typedef struct setup_ctrl_struct	
@@ -138,6 +144,8 @@ typedef struct memory_ctrl_struct
 	Fl_Input*			pRexFlashFile;
 	Fl_Input*			pRex2RamFile;
 	Fl_Button*			pRexCreateFlash;
+	Fl_Choice*			pRexVersion;
+	Fl_Box*				pRexFlashInfo;
 	Fl_Button*			pReMemBrowse;
 	Fl_Button*			pRampacBrowse;
 	Fl_Button*			pRexFlashBrowse;
@@ -159,6 +167,64 @@ Fl_Window	*gmsw;				// Memory Setup Window
 
 setup_ctrl_t		setup_ctrl;	// Setup window controls
 memory_ctrl_t		mem_ctrl;	// Memory setup window
+
+/*
+============================================================================
+REX software versions.  VirtualT has REX 4.8 for the M100/T102 and T200,
+and REX 4.9 for those and the PC-8201.
+============================================================================
+*/
+static int rex_version_available(int model, int version)
+{
+	if ((model == MODEL_M100) || (model == MODEL_M102) || (model == MODEL_T200))
+		return (version == SETUP_REX_48) || (version == SETUP_REX_49);
+	if (model == MODEL_PC8201)
+		return version == SETUP_REX_49;
+	return FALSE;
+}
+
+/*
+Returns the REX software version in a flash file: 48 or 49 from the signature
+REX's system block carries at 43h ("REX", 4, minor), 0 when the file isn't a
+REX flash and -1 when it can't be read.
+*/
+static int rex_flash_file_version(const char *filename)
+{
+	unsigned char	sig[5];
+	FILE			*fd;
+	int				len = 0;
+
+	if ((fd = fopen(filename, "rb")) == NULL)
+		return -1;
+	if (fseek(fd, 0x43, SEEK_SET) == 0)
+		len = (int) fread(sig, 1, sizeof(sig), fd);
+	fclose(fd);
+	if ((len == 5) && (memcmp(sig, "REX\x04", 4) == 0) && ((sig[4] == 8) || (sig[4] == 9)))
+		return 40 + sig[4];
+	return 0;
+}
+
+/* Show which REX version the Flash File holds, under Create Default Flash */
+static void update_rex_flash_info(void)
+{
+	static char		info[40];
+	int				version = rex_flash_file_version(mem_ctrl.pRexFlashFile->value());
+
+	if (version > 0)
+		sprintf(info, "File holds REX %d.%d", version / 10, version % 10);
+	else if (version == 0)
+		strcpy(info, "File isn't a REX flash");
+	else
+		strcpy(info, "File doesn't exist yet");
+	mem_ctrl.pRexFlashInfo->label(info);
+	if (mem_ctrl.pRexFlashInfo->window() != NULL)
+		mem_ctrl.pRexFlashInfo->window()->redraw();
+}
+
+static void cb_rex_flash_file_changed(Fl_Widget* w, void*)
+{
+	update_rex_flash_info();
+}
 peripheral_setup_t	setup;		// Setup options
 memory_setup_t		mem_setup;	// Memory setup options
 
@@ -773,6 +839,10 @@ void save_memory_preferences(void)
 	virtualt_prefs.set(pref, mem_setup.rex2_ram_file);
 
 	strcpy(pref, str);
+	strcat(pref, "_RexVersion");
+	virtualt_prefs.set(pref, mem_setup.rex_version);
+
+	strcpy(pref, str);
 	strcat(pref, "_OptRomRW");
 	virtualt_prefs.set(pref, gOptRomRW);
 
@@ -847,6 +917,14 @@ void load_memory_preferences(void)
 	virtualt_prefs.get(pref, mem_setup.rex2_ram_file, path, 256);
 	if (strlen(mem_setup.rex2_ram_file) == 0)
 		strcpy(mem_setup.rex2_ram_file, path);
+
+	// Load the REX software version for Create Default Flash.  The PC-8201
+	// has no built-in REX 4.8, so it defaults to 4.9.
+	strcpy(pref, str);
+	strcat(pref, "_RexVersion");
+	virtualt_prefs.get(pref, mem_setup.rex_version, gModel == MODEL_PC8201 ? SETUP_REX_49 : SETUP_REX_48);
+	if (!rex_version_available(gModel, mem_setup.rex_version))
+		mem_setup.rex_version = SETUP_REX_49;
 
 	// Load OptRom R/W or R/O option
 	strcpy(pref, str);
@@ -951,6 +1029,9 @@ void cb_memory_OK(Fl_Widget* w, void*)
 		mem_setup.mem_mode = SETUP_MEM_QUAD;
 	else if (mem_ctrl.pRexQuad->value() == 1)
 		mem_setup.mem_mode = SETUP_MEM_REX_QUAD;
+
+	// Get the REX software version for Create Default Flash
+	mem_setup.rex_version = mem_ctrl.pRexVersion->value();
 
 	// Get Memory installed selection
 	mem_setup.mem_installed = mem_ctrl.pMemInstalled->value();
@@ -1207,6 +1288,7 @@ void cb_rex_browse(Fl_Widget* w, void*)
 	}
 	else
 		mem_ctrl.pRexFlashFile->value(filename);
+	update_rex_flash_info();
 
 	delete fc;
 }
@@ -1283,6 +1365,7 @@ void cb_radio_base_memory (Fl_Widget* w, void*)
 	mem_ctrl.pRex2RamFile->deactivate();
 	mem_ctrl.pRex2RamBrowse->deactivate();
 	mem_ctrl.pRexCreateFlash->deactivate();
+	mem_ctrl.pRexVersion->deactivate();
 }
 
 void cb_radio_remem (Fl_Widget* w, void*)
@@ -1298,6 +1381,7 @@ void cb_radio_remem (Fl_Widget* w, void*)
 	mem_ctrl.pRex2RamFile->deactivate();
 	mem_ctrl.pRex2RamBrowse->deactivate();
 	mem_ctrl.pRexCreateFlash->deactivate();
+	mem_ctrl.pRexVersion->deactivate();
 }
 
 void cb_radio_rampac (Fl_Widget* w, void*)
@@ -1313,6 +1397,7 @@ void cb_radio_rampac (Fl_Widget* w, void*)
 	mem_ctrl.pRex2RamFile->deactivate();
 	mem_ctrl.pRex2RamBrowse->deactivate();
 	mem_ctrl.pRexCreateFlash->deactivate();
+	mem_ctrl.pRexVersion->deactivate();
 }
 
 void cb_radio_remem_and_rampac (Fl_Widget* w, void*)
@@ -1328,6 +1413,7 @@ void cb_radio_remem_and_rampac (Fl_Widget* w, void*)
 	mem_ctrl.pRex2RamFile->deactivate();
 	mem_ctrl.pRex2RamBrowse->deactivate();
 	mem_ctrl.pRexCreateFlash->deactivate();
+	mem_ctrl.pRexVersion->deactivate();
 }
 
 void cb_radio_rex (Fl_Widget* w, void*)
@@ -1343,6 +1429,7 @@ void cb_radio_rex (Fl_Widget* w, void*)
 	mem_ctrl.pRex2RamFile->deactivate();
 	mem_ctrl.pRex2RamBrowse->deactivate();
 	mem_ctrl.pRexCreateFlash->activate();
+	mem_ctrl.pRexVersion->activate();
 }
 
 void cb_radio_rex2 (Fl_Widget* w, void*)
@@ -1358,6 +1445,7 @@ void cb_radio_rex2 (Fl_Widget* w, void*)
 	mem_ctrl.pRex2RamFile->activate();
 	mem_ctrl.pRex2RamBrowse->activate();
 	mem_ctrl.pRexCreateFlash->activate();
+	mem_ctrl.pRexVersion->activate();
 }
 
 void cb_radio_quad (Fl_Widget* w, void*)
@@ -1373,6 +1461,7 @@ void cb_radio_quad (Fl_Widget* w, void*)
 	mem_ctrl.pRex2RamFile->deactivate();
 	mem_ctrl.pRex2RamBrowse->deactivate();
 	mem_ctrl.pRexCreateFlash->deactivate();
+	mem_ctrl.pRexVersion->deactivate();
 }
 
 void cb_radio_rex_quad (Fl_Widget* w, void*)
@@ -1388,6 +1477,7 @@ void cb_radio_rex_quad (Fl_Widget* w, void*)
 	mem_ctrl.pRex2RamFile->deactivate();
 	mem_ctrl.pRex2RamBrowse->deactivate();
 	mem_ctrl.pRexCreateFlash->activate();
+	mem_ctrl.pRexVersion->activate();
 }
 
 void cb_memory_cancel (Fl_Widget* w, void*)
@@ -1462,17 +1552,48 @@ Callback routine to create default REX Flash
 */
 void cb_create_flash (Fl_Widget* w, void*)
 {
-	unsigned char	*pData;
-	FILE*			fd;
-	int				x;
+	unsigned char		*pData;
+	FILE*				fd;
+	int					version;
+	const unsigned char	*pRex;			// REX system block image
+	int					rexLen;
+	const unsigned char	*pTsDos;		// TS-DOS image for block 8
+	int					tsDosLen;
+	const unsigned char	*pTsDosTail;	// TS-DOS 7000h tail (REX 4.9)
 
-	// Allocate a 1M buffer
-	pData = new unsigned char[1024 * 1024];
-	if (pData == NULL)
+	// Pick the images for this model and the chosen REX version
+	version = mem_ctrl.pRexVersion->value();
+	if (!rex_version_available(gModel, version))
 	{
-		// Report error
-		fl_alert("Unable to allocate a 1M buffer!");
+		if (gModel == MODEL_PC8201)
+			fl_alert("REX 4.8 isn't available for the PC-8201.  Choose REX 4.9.");
+		else
+			fl_alert("REX isn't available for this model.");
 		return;
+	}
+	if (gModel == MODEL_T200)
+	{
+		pTsDos = gTsDos200Image;
+		tsDosLen = sizeof(gTsDos200Image);
+		pTsDosTail = gTsDos200Tail;
+		pRex = version == SETUP_REX_49 ? gRex249Image : gRex248Image;
+		rexLen = version == SETUP_REX_49 ? sizeof(gRex249Image) : sizeof(gRex248Image);
+	}
+	else if (gModel == MODEL_PC8201)
+	{
+		pTsDos = gTsDosNecImage;
+		tsDosLen = sizeof(gTsDosNecImage);
+		pTsDosTail = gTsDosNecTail;
+		pRex = gRexN49Image;
+		rexLen = sizeof(gRexN49Image);
+	}
+	else
+	{
+		pTsDos = gTsDos100Image;
+		tsDosLen = sizeof(gTsDos100Image);
+		pTsDosTail = gTsDos100Tail;
+		pRex = version == SETUP_REX_49 ? gRex149Image : gRex148Image;
+		rexLen = version == SETUP_REX_49 ? sizeof(gRex149Image) : sizeof(gRex148Image);
 	}
 
 	// Check if the file already exists
@@ -1485,6 +1606,9 @@ void cb_create_flash (Fl_Widget* w, void*)
 			return;
 	}
 
+	// Allocate a 1M buffer
+	pData = new unsigned char[1024 * 1024];
+
 	// Validate the file can be opened for write mode
 	if ((fd = fopen(mem_ctrl.pRexFlashFile->value(), "wb")) == NULL)
 	{
@@ -1494,33 +1618,30 @@ void cb_create_flash (Fl_Widget* w, void*)
 		return;
 	}
 
-	// Fill the buffer with 0xFF
-	for (x = 0; x < 1024 * 1024; x++)
-		pData[x] = 0xFF;
+	// Fill the buffer with 0xFF (erased flash)
+	memset(pData, 0xFF, 1024 * 1024);
 
-	// Now copy in the data
-	if (gModel == MODEL_T200)
+	// REX software in block 0 (SYSTEM) and its backup in block 1 (SYSBAK)
+	if (version == SETUP_REX_49)
 	{
-		// Copy in REX MGR
-		memcpy(pData, gRex248Image, sizeof(gRex248Image));
-		memcpy(&pData[0x4000], gRexDirectories, sizeof(gRexDirectories));
-		memcpy(&pData[0x8000], gRex248Image, sizeof(gRex248Image));
-		memcpy(&pData[0xC000], gRexDirectories, sizeof(gRexDirectories));
-
-		// Copy in TS-DOS
-		memcpy(&pData[0x040000], gTsDos200Image, sizeof(gTsDos200Image));
+		// REX 4.9: the whole system block, directory at 6100h included
+		memcpy(pData, pRex, rexLen);
+		memcpy(&pData[0x8000], pRex, rexLen);
 	}
-	else if (gModel == MODEL_M100 || gModel == MODEL_M102)
+	else
 	{
-		// Copy in REX MGR
-		memcpy(pData, gRex148Image, sizeof(gRex148Image));
+		// REX 4.8: the code, then the directory block at 4000h (directory at 4400h)
+		memcpy(pData, pRex, rexLen);
 		memcpy(&pData[0x4000], gRexDirectories, sizeof(gRexDirectories));
-		memcpy(&pData[0x8000], gRex148Image, sizeof(gRex148Image));
+		memcpy(&pData[0x8000], pRex, rexLen);
 		memcpy(&pData[0xC000], gRexDirectories, sizeof(gRexDirectories));
-
-		// Copy in TS-DOS
-		memcpy(&pData[0x040000], gTsDos100Image, sizeof(gTsDos100Image));
 	}
+
+	// TS-DOS in block 8.  REX 4.9's installer writes the whole TS-DOS block,
+	// tail at 7000h included.
+	memcpy(&pData[0x040000], pTsDos, tsDosLen);
+	if (version == SETUP_REX_49)
+		memcpy(&pData[0x040000 + 0x7000], pTsDosTail, 145);
 
 	// Write data to the file
 	fwrite(pData, 1, 1024 * 1024, fd);
@@ -1529,6 +1650,7 @@ void cb_create_flash (Fl_Widget* w, void*)
 	// Read the new flash
 	if ((mem_setup.mem_mode == SETUP_MEM_REX) || (mem_setup.mem_mode == SETUP_MEM_REX2))
 		load_rex_flash();
+	update_rex_flash_info();
 
 	// Free the buffer 
 	delete[] pData;
@@ -1674,11 +1796,32 @@ void cb_MemorySetup (Fl_Widget* w, void*)
             mem_ctrl.pRexCreateFlash->deactivate();
 	mem_ctrl.pRexCreateFlash->callback(cb_create_flash, &mem_ctrl);
 
+	// REX software version Create Default Flash writes (remembered per model)
+	mem_ctrl.pRexVersion = new Fl_Choice(400, 245, 70, 20, "REX version:");
+	mem_ctrl.pRexVersion->align(FL_ALIGN_LEFT);
+	mem_ctrl.pRexVersion->add("4.8", 0, NULL, NULL,
+		rex_version_available(gModel, SETUP_REX_48) ? 0 : FL_MENU_INACTIVE);
+	mem_ctrl.pRexVersion->add("4.9", 0, NULL, NULL,
+		rex_version_available(gModel, SETUP_REX_49) ? 0 : FL_MENU_INACTIVE);
+	mem_ctrl.pRexVersion->value(mem_setup.rex_version);
+	mem_ctrl.pRexVersion->tooltip("REX software that Create Default Flash writes.  "
+		"REX 4.8 isn't available for the PC-8201.");
+	if (!mem_ctrl.pRexCreateFlash->active())
+		mem_ctrl.pRexVersion->deactivate();
+
+	// Which REX version the Flash File holds
+	mem_ctrl.pRexFlashInfo = new Fl_Box(300, 290, 190, 15);
+	mem_ctrl.pRexFlashInfo->labelsize(11);
+	mem_ctrl.pRexFlashInfo->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
 	// ===============================================
 	// Setup Rex Flash File edit field and Browser button
 	// ===============================================
 	mem_ctrl.pRexFlashFile = new Fl_Input(105, 310, 310, 20, "Flash File");
 	mem_ctrl.pRexFlashFile->value(mem_setup.rex_flash_file);
+	mem_ctrl.pRexFlashFile->callback(cb_rex_flash_file_changed);
+	mem_ctrl.pRexFlashFile->when(FL_WHEN_CHANGED);
+	update_rex_flash_info();
 	mem_ctrl.pRexFlashBrowse = new Fl_Button(430, 307, 60, 30, "Browse");
     mem_ctrl.pRexFlashBrowse->callback((Fl_Callback*)cb_rex_browse);
 

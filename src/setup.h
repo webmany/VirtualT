@@ -77,6 +77,7 @@ typedef struct memory_setup
 	char	rampac_file[256];			// Filename for RamPac storage
 	char	rex_flash_file[256];		// Rex flash file
 	char	rex2_ram_file[256];			// Rex2 RAM file
+	int		rex_version;				// REX software for Create Default Flash (SETUP_REX_xx)
 } memory_setup_t;
 
 extern memory_setup_t	mem_setup;
@@ -87,6 +88,12 @@ enum {
 	SETUP_COM_HOST,
 	SETUP_COM_OTHER, 
 	SETUP_COM_SIM_TPDD
+};
+
+// REX software versions "Create Default Flash" can write
+enum {
+	SETUP_REX_48,
+	SETUP_REX_49
 };
 
 enum {

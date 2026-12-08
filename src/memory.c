@@ -1542,75 +1542,78 @@ void load_ram(void)
             display_map_mode("");
         }
 
-		/* Open the RAM file */
+		/* Open the RAM file.  There is none until the first save, and then
+		   the memory starts cleared, but the Rampac and REX files below must
+		   still be loaded. */
 		fd = fopen(file, "rb+");
-		if(fd == 0)
-			return;
-
-		/* Save based on which model is being emulated */
-		switch (gModel)
+		if (fd != 0)
 		{
-		case MODEL_M100:				/* M100 & M102 have single bank */
-		case MODEL_M10:					/* M100 & M102 have single bank */
-		case MODEL_KC85:
-		case MODEL_M102:
-            if (gQuad)
-            {
-				gRamBank = 0;
-			    readlen = fread(rambanks, 1, RAMSIZE*4, fd);
-                memcpy(&gBaseMemory[RAMSTART], &rambanks[gRamBank*32768], RAMSIZE);
-                sprintf(sbank, "Bank %d", gRamBank+1);
-                display_map_mode(sbank);
-            }
-            else
-                readlen = fread(gBaseMemory+RAMSTART, 1, RAMSIZE, fd);
-			break;
 
-		case MODEL_T200:
-			/* Read all ram into rambanks array */
-			readlen = fread(rambanks, 1, 3*RAMSIZE, fd);
+			/* Save based on which model is being emulated */
+			switch (gModel)
+			{
+			case MODEL_M100:				/* M100 & M102 have single bank */
+			case MODEL_M10:					/* M100 & M102 have single bank */
+			case MODEL_KC85:
+			case MODEL_M102:
+	            if (gQuad)
+	            {
+					gRamBank = 0;
+				    readlen = fread(rambanks, 1, RAMSIZE*4, fd);
+	                memcpy(&gBaseMemory[RAMSTART], &rambanks[gRamBank*32768], RAMSIZE);
+	                sprintf(sbank, "Bank %d", gRamBank+1);
+	                display_map_mode(sbank);
+	            }
+	            else
+	                readlen = fread(gBaseMemory+RAMSTART, 1, RAMSIZE, fd);
+				break;
 
-			/* Read bank number to file */
-			readlen = fread(&gRamBank, 1, 1, fd);
+			case MODEL_T200:
+				/* Read all ram into rambanks array */
+				readlen = fread(rambanks, 1, 3*RAMSIZE, fd);
 
-			/* Test bank number for bounds */
-			if (gRamBank > 2)
-				gRamBank = 0;
+				/* Read bank number to file */
+				readlen = fread(&gRamBank, 1, 1, fd);
 
-			/* Seek to the correct location for this bank */
-			memcpy(&gBaseMemory[RAMSTART], &rambanks[gRamBank*24576], RAMSIZE);
+				/* Test bank number for bounds */
+				if (gRamBank > 2)
+					gRamBank = 0;
 
-			/* Update Hardware with Bank */
-			io_set_ram_bank(gRamBank);
+				/* Seek to the correct location for this bank */
+				memcpy(&gBaseMemory[RAMSTART], &rambanks[gRamBank*24576], RAMSIZE);
 
-			break;
+				/* Update Hardware with Bank */
+				io_set_ram_bank(gRamBank);
 
-		case MODEL_PC8201:
-		case MODEL_PC8300:
-			/* Read all ram into rambanks array */
-			readlen = fread(rambanks, 1, 3*RAMSIZE, fd);
+				break;
 
-			/* Read bank number to file */
-			readlen = fread(&gRamBank, 1, 1, fd);
-			readlen = fread(&gRomBank, 1, 1, fd);
+			case MODEL_PC8201:
+			case MODEL_PC8300:
+				/* Read all ram into rambanks array */
+				readlen = fread(rambanks, 1, 3*RAMSIZE, fd);
 
-			/* Test bank number for bounds */
-			if (gRamBank > 2)
-				gRamBank = 0;
+				/* Read bank number to file */
+				readlen = fread(&gRamBank, 1, 1, fd);
+				readlen = fread(&gRomBank, 1, 1, fd);
 
-			/* Seek to the correct location for this bank */
-			memcpy(&gBaseMemory[RAMSTART], &rambanks[gRamBank*RAMSIZE], RAMSIZE);
+				/* Test bank number for bounds */
+				if (gRamBank > 2)
+					gRamBank = 0;
 
-			/* Update Hardware with RAM Bank */
-			io_set_ram_bank(gRamBank);
+				/* Seek to the correct location for this bank */
+				memcpy(&gBaseMemory[RAMSTART], &rambanks[gRamBank*RAMSIZE], RAMSIZE);
 
-			/* Update Hardware with ROM Bank */
+				/* Update Hardware with RAM Bank */
+				io_set_ram_bank(gRamBank);
 
-			break;
+				/* Update Hardware with ROM Bank */
+
+				break;
+			}
+
+			/* Close the file */
+			fclose(fd);
 		}
-
-		/* Close the file */
-		fclose(fd);
 	}
 
 	/*
