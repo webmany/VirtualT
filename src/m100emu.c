@@ -901,7 +901,9 @@ void check_interrupts(void)
 		PCH=0;
 		/* PC=60; */
 		cycle_delta += 10;	/* This may not be correct */
-		IM=IM&0xBF;
+		/* Clear the pending bit, and disable interrupts as the 8085 does when
+		   it accepts one (the handler's EI turns them back on) */
+		IM=(IM&0xBF) | 0x08;
 		last_isr_cycle = cycles;
 
 		if (gDelayUpdateKeys == 1)
@@ -933,6 +935,11 @@ void check_interrupts(void)
 		/* PC=52; */
 		cycle_delta += 10;	/* This may not be correct */
 //		IM=IM&0xDF;
+		/* Disable interrupts as the 8085 does when it accepts one.  Without
+		   this, a second check before the handler's own DI takes RST 6.5
+		   again for the same serial byte, and the extra pass reads the UART
+		   with nothing waiting (a stray byte in a TPDD transfer). */
+		IM |= 0x08;
 		last_isr_cycle = cycles;
 	}
 	return;

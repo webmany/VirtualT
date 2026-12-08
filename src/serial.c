@@ -976,6 +976,12 @@ int ser_open_port(void)
 			options.c_iflag &= ~(IXON | IXOFF | IXANY);
 			options.c_cflag &= ~CRTSCTS;
 
+			// pass bytes through untouched: no CR/LF translation, no bit 7
+			// stripping (a pty starts with ICRNL on, and whatever opened it
+			// last may have left ISTRIP set)
+			options.c_iflag &= ~(INLCR | IGNCR | ICRNL | ISTRIP | INPCK);
+			options.c_oflag &= ~OPOST;
+
 			tcsetattr(sp.fd, TCSANOW, &options);
 		}
 
@@ -1131,7 +1137,10 @@ int ser_set_parity(char parity)
 				options.c_cflag |= PARENB;	
 				options.c_iflag |= (INPCK | ISTRIP);
 			} else {
+				// No parity: stop checking and stripping bit 7 again, or 8-bit
+				// data (a TPDD reply's checksum, say) loses its top bit
 				options.c_cflag &= ~PARENB;
+				options.c_iflag &= ~(INPCK | ISTRIP);
 			}
 
 			// set the type of parity
@@ -1443,7 +1452,14 @@ int ser_get_flags(unsigned char *flags)
 		{
 
 			int status;
-			ioctl(sp.fd, TIOCMGET, &status);
+
+			// Start from no flags: callers pass whatever their variable held,
+			// and leftover bits read as overrun / framing / parity errors
+			*flags = 0;
+			// A pty has no modem lines (TIOCMGET fails): treat CTS and DSR
+			// as asserted rather than reading an uninitialized value
+			if (ioctl(sp.fd, TIOCMGET, &status) < 0)
+				status = TIOCM_CTS | TIOCM_DSR;
 
 			if (setup.com_ignore_flow)
 			{
@@ -1644,10 +1660,24 @@ int ser_read_byte(char* data)
 	{
 
 		int n_bytes;
-		n_bytes = read (sp.fd, data, 1);
+		int tries = 0;
 
-		if (!n_bytes) {
+		// The port is non-blocking: read() returns -1 when it would block or
+		// is interrupted, and leaves *data as it was.  Retry while bytes are
+		// waiting, and otherwise report no data with a defined byte, rather
+		// than "success" with whatever the caller's variable held.
+		while ((n_bytes = read (sp.fd, data, 1)) != 1)
+		{
+			int waiting = 0;
+
+			if ((n_bytes < 0) && (errno == EINTR))
+				continue;
+			if ((n_bytes < 0) && (errno == EAGAIN) && (++tries < 1000) &&
+				(ioctl(sp.fd, FIONREAD, &waiting) == 0) && (waiting > 0))
+				continue;
+
 			*data = 0;
+			ser_poll();
 			return SER_NO_DATA;
 		}
 
