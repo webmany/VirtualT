@@ -40,6 +40,17 @@ On Linux, build from source (below).
   `new[]`/`delete` mismatches, variables read before being set, unchecked
   `fread` results, unterminated `strncpy` copies and misleading
   indentation across the source.
+- **Builds on current macOS** (Apple clang 17, FLTK 1.4) for Apple
+  silicon and Intel:
+  - PowerPC and i386 support removed: the `-arch ppc -arch i386` flags,
+    the old `/Developer/Tools/Rez` link and resource steps, and the
+    `__POWERPC__` Mac checks in the source;
+  - links with FLTK's Cocoa settings instead of the X11 libraries;
+  - `make` builds for each Mac architecture (arm64, x86_64) that the FLTK
+    library has, so a universal FLTK gives a universal binary; `ARCHS`
+    picks one and `MACOSX_MIN` sets the oldest macOS;
+  - a universal build (macOS 11 or later) is on the
+    [releases page](https://github.com/webmany/VirtualT/releases).
 - **REX 4.8 or 4.9** for *Create Default Flash*, chosen per model in
   Memory Options. REX 4.9 rev 260 is built in for the M100/T102, T200 and
   PC-8201, and the dialog shows which REX version a flash file holds.
@@ -54,9 +65,6 @@ On Linux, build from source (below).
   - failed reads returned stale bytes;
   - an interrupt taken twice inserted a stray byte.
 - **Icon and desktop launcher** for Linux (see below).
-- **Builds on current macOS**, for Apple silicon and Intel: PowerPC
-  support is gone, and `make` builds for each architecture FLTK has, so a
-  universal FLTK gives a universal binary (see below).
 
 ## Building on Linux
 
