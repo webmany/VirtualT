@@ -640,7 +640,7 @@ void VTDisWhat::CbOkay(void)
 		gpDis->CopyIntoMem(pBuf, size, addr);
 		gpDis->m_StartAddress = addr;
 		gpDis->m_EndAddress = addr+size-1;
-		delete pBuf;
+		delete[] pBuf;
 
 		// Now copy the standard ROM into the lower memory space
 		gpDis->CopyIntoMem(gSysROM, ROMSIZE);
@@ -958,7 +958,7 @@ void VTDis::Disassemble()
 	int		c, x, table;
 	char	line[200];
 	char	arg[60];
-	int		addr, generate;
+	int		addr = 0, generate;
 	int		rst7 = 0;
 	int		rst1 = 0;
 	int		oldSchool = m_oldSchool;		// Indicates Old school style disassembly
@@ -2420,7 +2420,7 @@ Callback for Trace Setup Ok button
 static void cb_setupdlg_OK(Fl_Widget* w, void* pOpaque)
 {
 	dis_setup_params_t*	p = (dis_setup_params_t *) pOpaque;
-	int					fontSize, blackBackground, hilight;
+	int					fontSize = 0, blackBackground, hilight;
 
 	// Save values
 	if (strlen(p->pFontSize->value()) > 0)

@@ -61,7 +61,6 @@ VTTpddServerLog*			gpLog = NULL;
 
 static void cb_load_log(Fl_Widget* w, void* pOpaque);
 static void cb_save_log(Fl_Widget* w, void* pOpaque);
-static void cb_setup_log(Fl_Widget* w, void* pOpaque);
 
 void cb_CpuRegs(Fl_Widget* w, void* pOpaque);
 void cb_Ide(Fl_Widget* w, void* pOpaque);
@@ -197,15 +196,6 @@ static void cb_load_log(Fl_Widget* w, void* pOpaque)
 	pLog->LoadFile((const char *) filePath);
 
 	delete fc;
-}
-
-/*
-============================================================================
-Callback for setup dialog
-============================================================================
-*/
-static void cb_setup_log(Fl_Widget* w, void* pOpaque)
-{
 }
 
 /*
@@ -988,7 +978,7 @@ Loads the log data from a file.
 int VTTpddServerLog::LoadFile(MString filename)
 {
 	FILE*			fd;
-	int				c, lineNo, rxTx;
+	int				c, lineNo, rxTx = 0;
 	//VTTpddLogEntry*	pEntry;
 	//MString			fmt, hexFmt;
 	char			line[256];

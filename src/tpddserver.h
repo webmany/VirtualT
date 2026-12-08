@@ -188,7 +188,7 @@ class VTTpddServer
 {
 public: 
 	VTTpddServer();
-	~VTTpddServer();
+	virtual ~VTTpddServer();
 
 	// Methods
 	int				SerOpenPort(void);

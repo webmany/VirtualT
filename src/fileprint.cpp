@@ -386,7 +386,7 @@ MString VTFilePrint::GenFilename()
 	int			len, c;
 	int			seq = 0;
 	int			seqFound = FALSE;
-	char		page[10];
+	char		page[12];
 	FILE*		fd;
 
 	// Build the filename by parsing the format & looking for % modifiers
@@ -803,7 +803,8 @@ void VTFilePrint::UpdateMonTab(int forceUpdate)
 		// Update filename with current
 		if ((strcmp(m_sStatFilename, (const char *) m_Filename) != 0) || forceUpdate)
 		{
-			strncpy(m_sStatFilename, (const char *) m_Filename, sizeof(m_sStatFilename));
+			strncpy(m_sStatFilename, (const char *) m_Filename, sizeof(m_sStatFilename) - 1);
+			m_sStatFilename[sizeof(m_sStatFilename) - 1] = '\0';
 			m_pStatFilename->label(m_sStatFilename);
 		}
 		// Update sequence number

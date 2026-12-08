@@ -402,7 +402,7 @@ void load_file_to_mem(const char *filename, int address)
 		}
 
 		// Free the memory
-		delete buffer;
+		delete[] buffer;
 	}
 	else
 	{
@@ -431,7 +431,7 @@ void load_file_to_mem(const char *filename, int address)
 			}
 			fclose(fd);
 
-			delete buffer;
+			delete[] buffer;
 		}
 	}
 }
@@ -473,7 +473,7 @@ void save_mem_to_file(const char *filename, int address, int count, int save_as_
 			fwrite(buffer, count, 1, fd);
 			fclose(fd);
 
-			delete buffer;
+			delete[] buffer;
 		}
 	}
 }
@@ -1921,8 +1921,8 @@ Handle mouse events, key events, focus events, etc.
 */
 int T100_MemEditor::handle(int event)
 {
-	int				c, xp, yp, shift;
-	int				line_click, col_click, cnt;
+	int				c, xp = 0, yp = 0, shift = 0;
+	int				line_click = 0, col_click = 0, cnt;
 	int				col, line;
 	int				lineIndex;
 	int				height, size;
@@ -3533,7 +3533,7 @@ void MemoryEditor_LoadPrefs(void)
 			memedit_ctrl.pWatchTable->WatchVarsString(pVarText);
 
 			// Now delete the string
-			delete pVarText;
+			delete[] pVarText;
 		}
 	}
 

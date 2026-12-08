@@ -2315,7 +2315,7 @@ Processes a Set Form Height argument
 */
 int VTFX80Print::FormHeightCmd(unsigned char byte)
 {
-	double		newHeight;
+	double		newHeight = 0;
 
 	// Check if using inches mode.  If inches, need to wait for next byte
 	if (byte == 0)

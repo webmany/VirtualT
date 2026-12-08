@@ -187,7 +187,8 @@ static void cb_TpddDir(Fl_Widget* w, void*)
 	const char			*filename;
 
 	// Create chooser window to pick file
-	strncpy(fc_path, gTsCtrl.pRootDir->value(), sizeof(fc_path));
+	strncpy(fc_path, gTsCtrl.pRootDir->value(), sizeof(fc_path) - 1);
+	fc_path[sizeof(fc_path) - 1] = '\0';
 	fl_cursor(FL_CURSOR_WAIT);
 	fc = new Flu_File_Chooser(fc_path, "", Flu_File_Chooser::DIRECTORY, "Choose Root Directory");
 	fl_cursor(FL_CURSOR_DEFAULT);
@@ -214,7 +215,8 @@ static void cb_TpddDir(Fl_Widget* w, void*)
 	}
 
 	// Copy the new root
-	strncpy(gTsCtrl.sRootDir, filename, sizeof(gTsCtrl.sRootDir));
+	strncpy(gTsCtrl.sRootDir, filename, sizeof(gTsCtrl.sRootDir) - 1);
+	gTsCtrl.sRootDir[sizeof(gTsCtrl.sRootDir) - 1] = '\0';
 	gTsCtrl.pRootDir->value(gTsCtrl.sRootDir);
 
 	delete fc;
@@ -954,7 +956,6 @@ int VTTpddServer::CmdlineDir(int background)
 {
 	int			i, printed, col;
 	MString		file_path;
-	int			wide = FALSE;
 	MString		fmt;
 	int			len, isDir;
 
@@ -1610,7 +1611,7 @@ int VTTpddServer::SerWriteByte(char data)
 		}
 
 		// Test for command line characters
-		if (data >= 'a' && data <= 'z' || m_backgroundCmd)
+		if ((data >= 'a' && data <= 'z') || m_backgroundCmd)
 		{
 			// Add the byte to our RX buffer
 			m_rxBuffer[m_rxIn++] = data;
@@ -2805,7 +2806,6 @@ Change directory to the directory specified
 int VTTpddServer::ChangeDirectory(MString& sDir)
 {
 	MString		dirName;
-	int			idx = 0;
 	int			len = sDir.GetLength();
 	
 	// Strip any trailing ".<>"

@@ -138,7 +138,7 @@ void Fl_Ide_Tabs::draw()
 	int H = tab_height();
     int tabLeftX;
     int rightX = 0;
-	int i, maxw;
+	int i, maxw = 0;
 	int p[128]; int wp[128];
 
 	int selected = tab_positions(p,wp);
@@ -157,7 +157,6 @@ void Fl_Ide_Tabs::draw()
 	if (damage() & FL_DAMAGE_ALL) 
 	{ 
 		// redraw the entire thing:
-		Fl_Color c = v ? v->color() : color();
       
 		if (v) 
 			draw_child(*v);
@@ -172,11 +171,11 @@ void Fl_Ide_Tabs::draw()
 	int H2 = H < 0 ? -H : H;
 
 	// Draw the bottom border line for the "TAB"
-    tabLeftX = w()-1;
-    if (m_hasCloseButton)
-        tabLeftX -= H2+1;
-    if (m_hasMoreButton)
-        tabLeftX -= H2+1;
+	tabLeftX = w()-1;
+	if (m_hasCloseButton)
+		tabLeftX -= H2+1;
+	if (m_hasMoreButton)
+		tabLeftX -= H2+1;
 
 	if (H >= 0)
 		//draw_box(box(), x()+2, H2-5, tabLeftX, 10, selection_color());
@@ -321,7 +320,6 @@ int Fl_Ide_Tabs::tab_positions(int* p, int* wp)
 	int selected = 0;
 	Fl_Widget*const* a = array();
 	int i;
-    int H = tab_height();
 	char prev_draw_shortcut = fl_draw_shortcut;
 
 	fl_draw_shortcut = 1;
@@ -437,7 +435,6 @@ void Fl_Ide_Tabs::draw_tab(int x1, int x2, int W, int H, Fl_Widget* o, int what)
   char prev_draw_shortcut = fl_draw_shortcut;
   fl_draw_shortcut = 1;
 
-  Fl_Boxtype bt = (o==push() &&!sel) ? fl_down(box()) : box();
 
   // compute offsets to make selected tab look bigger
   int yofs =  sel ? BORDER + 1 : BORDER;

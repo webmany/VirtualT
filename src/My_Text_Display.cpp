@@ -569,8 +569,9 @@ void My_Text_Display::draw_text( int left, int top, int width, int height ) {
   fl_push_clip( left, top, width, height );
 
   /* draw the lines */
-  for ( line = firstLine; line <= lastLine; line++ )
+  for ( line = firstLine; line <= lastLine; line++ ) {
     draw_vline( line, left, left + width, 0, INT_MAX );
+  }
 
     /* draw the line numbers if exposed area includes them */
     if (mLineNumWidth != 0 && left <= mLineNumLeft + mLineNumWidth)
@@ -1251,8 +1252,9 @@ void My_Text_Display::buffer_modified_cb( int pos, int nInserted, int nDeleted,
   int wrapModStart, wrapModEnd;
 
   /* buffer modification cancels vertical cursor motion column */
-  if ( nInserted != 0 || nDeleted != 0 )
+  if ( nInserted != 0 || nDeleted != 0 ) {
     textD->mCursorPreferredCol = -1;
+  }
 
     /* Count the number of lines inserted and deleted, and in the case
        of continuous wrap mode, how much has changed */
@@ -1275,8 +1277,9 @@ void My_Text_Display::buffer_modified_cb( int pos, int nInserted, int nDeleted,
      textD->update_line_starts( pos, nInserted, nDeleted, linesInserted,
                                linesDeleted, &scrolled );
    }
-  } else
+  } else {
     scrolled = 0;
+  }
 
     /* If we're counting non-wrapped lines as well, maintain the absolute
        (non-wrapped) line number of the text displayed */
@@ -3134,7 +3137,7 @@ int My_Text_Display::handle(int event)
 			  int errLine = atoi(buffer()->text_range(errNumPos, errNumEndPos));
 			  int fileNameStart = errNumEndPos + 1;
 			  int foundPos;
-			  int fileNameEnd = buffer()->search_forward(fileNameStart, ")", &foundPos, 0);
+			  buffer()->search_forward(fileNameStart, ")", &foundPos, 0);
 			  char *pFile = buffer()->text_range(fileNameStart, foundPos);
 
 			  // Now call the IDE with the filename and line number instructing it to display the errored line

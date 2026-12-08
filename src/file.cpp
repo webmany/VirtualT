@@ -967,7 +967,14 @@ void cb_LoadFromHost(Fl_Widget* w, void* host_filename)
 
 	// Read contents to buffer
 	fseek(fd, 0, SEEK_SET);
-	int readlen = fread(data, 1, len, fd);
+	if (fread(data, 1, len, fd) != (size_t) len)
+	{
+		fclose(fd);
+		gLoadError = 1;
+		if (fc != NULL)
+			delete fc;
+		return;
+	}
 
 	// Close the file
 	fclose(fd);

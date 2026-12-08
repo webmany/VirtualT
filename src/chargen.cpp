@@ -721,7 +721,8 @@ void VTCharacterGen::Load(void)
 	// Loop through all character in the chartable
 	for (index = 0; index < 256; index++)
 	{
-		int readlen = fread(data, 1, sizeof(data), fd);
+		if (fread(data, 1, sizeof(data), fd) != sizeof(data))
+			break;
 /*		if (data[0] == 0)
 			data[0] = 0x80;
 		else
@@ -742,10 +743,10 @@ Save data to a file
 */
 void VTCharacterGen::Save(int format)
 {
-	Flu_File_Chooser*	fc;
+	Flu_File_Chooser*	fc = NULL;
 	unsigned char		data[12];
 	int					index, len, c;
-	char				ch;
+	char				ch = 0;
 	char				ext[5];
 	MString				filename;
 	const char*			pLineStr;

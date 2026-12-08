@@ -757,7 +757,7 @@ void cb_coldBoot (Fl_Widget* w, void*)
 	if (gReMem)
 	{
 		if (w != NULL)
-			a = fl_choice("Cold Boot.  Reload System ROM too?", "Cancel", "Yes", "No", NULL);
+			a = fl_choice("Cold Boot.  Reload System ROM too?", "Cancel", "Yes", "No");
 		else
 			a = 2;
 		if (a == 1)
@@ -1202,7 +1202,7 @@ void cb_about (Fl_Widget* w, void*)
       o->labelfont(8);
       o->labelsize(18);
     }
-    { Fl_Box* o = new Fl_Box(95, 265, 195, 25, "V "VERSION);
+    { Fl_Box* o = new Fl_Box(95, 265, 195, 25, "V " VERSION);
       o->labelfont(8);
       o->labelsize(18);
     }
@@ -3556,7 +3556,7 @@ int T100_Disp::handle(int event)
 					}
 				}
 				// Test if we are in the menu
-				if (whichMenu = IsInMenu())
+				if ((whichMenu = IsInMenu()) != 0)
 				{
 					m_Select = FALSE;
 					// Test if mouse is in FKey area

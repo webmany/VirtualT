@@ -797,8 +797,8 @@ void init_mem(void)
 	gRamBank = 0;
 	gRomBank = 0;
 
-    if (gQuad)
-        set_ram_bank(0);
+	if (gQuad)
+		set_ram_bank(0);
 
 	// Initialize ROM size base on current model
 	gRomSize = gModel == MODEL_T200 ? 40960 : 32768;

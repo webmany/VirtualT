@@ -317,9 +317,9 @@ void VTLinker::ResetContent(void)
 	
 	m_ProgSections.RemoveAll();
 
-    // Reset the AddrLines array
-    for (x = 0; x < 65536; x++)
-        m_AddrLines.a[x].pObjFile = NULL;
+	// Reset the AddrLines array
+	for (x = 0; x < 65536; x++)
+		m_AddrLines.a[x].pObjFile = NULL;
 
 	// Assign active assembly pointers
 	m_Hex = FALSE;
@@ -367,7 +367,7 @@ void VTLinker::CalcObjDirs(void)
 		pToken = strtok(NULL, ",;");
 	}
 
-	delete pStr;
+	delete[] pStr;
 }
 
 /*
@@ -484,7 +484,7 @@ void VTLinker::ProcessArgs(MString &str, const char *pDelim)
 	}
 
 	// Free the memory
-	delete pStr;
+	delete[] pStr;
 }
 
 /*
@@ -668,7 +668,8 @@ int VTLinker::EvaluateStringEquation(const char *pEq, int lineNo, int* asHex)
 	int					buildidx = 0;
     int                 value, found;
 
-    strncpy(temp, pEq, sizeof(temp));
+    strncpy(temp, pEq, sizeof(temp) - 1);
+    temp[sizeof(temp) - 1] = '\0';
     pStr = temp;
     token = pStr;
 
@@ -1436,7 +1437,7 @@ void VTLinker::NewLinkRegion(int type, int lineNo, int startAddr,
 		while (pThisRange != NULL)
 		{
 			// Test if this region overlaps with new region
-			if (((startAddr >= pThisRange->startAddr) && (
+			if ((((startAddr >= pThisRange->startAddr) &&
 				(startAddr <= pThisRange->endAddr)) ||
 				((endAddr >= pThisRange->startAddr) && 
 				(endAddr <= pThisRange->endAddr)) ||
@@ -1774,10 +1775,10 @@ void VTLinker::ParseSubScript(char *pStr, int lineNo, CLinkScript* pScript)
 		return;
 	}
 
-    while (*pStr == ' ' || *pStr == '\t')
-        pStr++;
-    if (*pStr == ';')
-        return;
+	while (*pStr == ' ' || *pStr == '\t')
+		pStr++;
+	if (*pStr == ';')
+		return;
 
 	// Parse command from the rest of the line
 	token = strtok(pStr, " \t\n\r");
@@ -1798,9 +1799,9 @@ void VTLinker::ParseSubScript(char *pStr, int lineNo, CLinkScript* pScript)
 			return;
 		}
 	}
-    else
-        while (*arg == ' ' || *arg == '\t')
-            arg++;
+	else
+		while (*arg == ' ' || *arg == '\t')
+			arg++;
 	sArg = arg;
 	sArg.Trim();
 
@@ -2479,7 +2480,6 @@ int VTLinker::AssignSectionNames()
 	CObjFile*			pObjFile;
 	int					count, c;
 	CObjFileSection*	pFileSection;
-	bool				segmentFound = false;
 	char *				pName;
 	POSITION			pos;
 	MString				fileName;
@@ -2637,7 +2637,6 @@ int VTLinker::LocateSegmentIntoRegion(MString& region, CObjFileSection* pFileSec
 	CLinkRgn*			pLinkRgn;
 	MString				err;
 	int					c, locateAddr, segSize;
-	bool				segmentFound = false;
 	MString				fileName;
 	LinkAddrRange*		pAddrRange;
 	static const char*	sSegType[] = { "ASEG", "CSEG", "DSEG" };
@@ -3929,7 +3928,7 @@ int VTLinker::GenerateOutputFile()
 		fclose(fd);
 
 		// Delete the ROM memory
-		delete pRom;
+		delete[] pRom;
 	}
 
 	// We don't support Library output yet, but soon...
@@ -4386,7 +4385,7 @@ int VTLinker::BackAnnotateListingFiles(void)
 	CObjFile*			pOpenFile;
 	CObjFileSection*	pFileSection;
 	MString				err, filename;
-	FILE*				fd;
+	FILE*				fd = NULL;
 	char*				pRead;
 	char				lineBuf[512];
 	char				str[6];
@@ -4635,7 +4634,6 @@ void VTLinker::ParseExternalDefines(void)
 	int			startIndex, endIndex;
 	MString		def, sval;
 	int			valIdx, len;
-	int			value = -1;
 
 	// If zero length then we're done
 	if ((len = m_ExtDefines.GetLength()) == 0)

@@ -372,8 +372,8 @@ void show_remem_mode(void)
 	}
 
 	/* Not in ReMem emulation mode */
-    if (gQuad)
-        return;
+	if (gQuad)
+		return;
 
 	display_map_mode("");
 }
@@ -599,16 +599,14 @@ void out(uchar port, uchar val)
 			{
 				if ((val & 0xC8) != (ioBA & 0xC8))
 				{
-					if ((val & 0x08) == 1)
-						c = 0;
-					else
-					{
-						flags = 0;
-						if ((val & 0x40) == 0)
-							flags |= SER_SIGNAL_DTR;
-						if ((val & 0x80) == 0)
-							flags |= SER_SIGNAL_RTS;
-					}
+					/* DTR and RTS are active low.  (A test of bit 3 here
+					   compared (val & 0x08) with 1, which is never true,
+					   so it was removed.) */
+					flags = 0;
+					if ((val & 0x40) == 0)
+						flags |= SER_SIGNAL_DTR;
+					if ((val & 0x80) == 0)
+						flags |= SER_SIGNAL_RTS;
 					ser_set_signals(flags);
 				}
 			}
@@ -1072,10 +1070,10 @@ int inport(uchar port)
 				flags |= clock_serial_out;
 
 			// OR the Printer Not Busy bit
-            if (!gSTROBE)
-                return flags | 0x02;
-            else
-                return flags | tdock_read();
+			if (!gSTROBE)
+				return flags | 0x02;
+			else
+				return flags | tdock_read();
 
 		case 0xB4:	/* 8155 Timer register.  LSB of timer counter */
 		case 0xBC:

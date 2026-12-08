@@ -1088,7 +1088,7 @@ int VTAssembler::GetValue(MString & string, int & value)
 
 	// First check if string is a numeric value
 	for (c = 0; c < len; c++)
-		if ((string[c] > '9') || (string[c] < '0') && string[c] != '-')
+		if ((string[c] > '9') || ((string[c] < '0') && string[c] != '-'))
 		{
 			numericVal = 0;
 			break;
@@ -3194,13 +3194,13 @@ int VTAssembler::preproc_macro()
 						if (pos != 0)
 						{
 							char ch = replace[pos-1];	// Get char before the find
-							if ((ch >= 'A') && (ch <= 'z') || (ch == '_') || (ch == '$') || (ch == '&'))
+							if (((ch >= 'A') && (ch <= 'z')) || (ch == '_') || (ch == '$') || (ch == '&'))
 								wholeMatch = FALSE;
 						}
 						if (pos + len != replace.GetLength()-1)
 						{
 							char ch = replace[pos + len +1 ];
-							if ((ch >= 'A') && (ch <= 'z') || (ch == '_') || (ch == '$') || (ch == '&'))
+							if (((ch >= 'A') && (ch <= 'z')) || (ch == '_') || (ch == '$') || (ch == '&'))
 								wholeMatch = FALSE;
 						}
 
@@ -3415,10 +3415,10 @@ int VTAssembler::Assemble()
 {
 	MString			err;
 	int				c, count, len, x;
-	int				size;
+	int				size = 0;
 	CInstruction*	pInst;
 	CRelocation*	pRel;
-	CExtern	*		pExt;
+	CExtern	*		pExt = NULL;
 	CExpression*	pExp;
 	VTObArray*		pExpList;
 	MStringArray*	pNameList;
@@ -3653,7 +3653,7 @@ int VTAssembler::Assemble()
 				// Test for relative branch instruction
 				else if ((pInst->m_ID >= OPCODE_BR) && (pInst->m_ID <= OPCODE_RCALL))
 				{
-					if ((pInst->m_ID >= OPCODE_BRA) && (pInst->m_ID <= OPCODE_BPE) ||
+					if (((pInst->m_ID >= OPCODE_BRA) && (pInst->m_ID <= OPCODE_BPE)) ||
 						(pInst->m_ID == OPCODE_RCALL))
 							size = 3;
 					
@@ -4138,7 +4138,7 @@ int VTAssembler::CreateObjFile(const char *filename, const char *sourcefile)
 	const int		aseg_off = 19;
 	const int		cseg_off = 25;
 	const int		dseg_off = 31;
-    int             eqtab_off;
+    int             eqtab_off = 0;
 	int				len, strtab_start;
 	int				first_aseg_idx, first_cseg_idx, first_dseg_idx;
 	int				shidx, type, bind;
@@ -4981,10 +4981,10 @@ int VTAssembler::InvalidRelocation(CRpnEquation *pEq, char &rel_mask,
 		rel[c] = 0;
 
 	pSeg = NULL;
-    if (count > 1)
-        sameseg = TRUE;
-    else
-        sameseg = FALSE;
+	if (count > 1)
+		sameseg = TRUE;
+	else
+		sameseg = FALSE;
 	for (c = 0; c < count; c++)
 	{
 		// Check if operation type is a variable
@@ -5049,14 +5049,14 @@ int VTAssembler::InvalidRelocation(CRpnEquation *pEq, char &rel_mask,
             else
                 sameseg = FALSE;
 		}
-        else if (pEq->m_OperationArray[c].m_Operation == RPN_VALUE)
-            sameseg = FALSE;
+		else if (pEq->m_OperationArray[c].m_Operation == RPN_VALUE)
+			sameseg = FALSE;
 	}
 
 	// Update rel_mask based on which types of segments referenced
-    rel_mask = rel[0] | (rel[1] << 1) | (rel[2] << 2);
-    if (sameseg && (rel_mask == 1 || rel_mask == 2 || rel_mask == 4))
-        rel_mask = 0;
+	rel_mask = rel[0] | (rel[1] << 1) | (rel[2] << 2);
+	if (sameseg && (rel_mask == 1 || rel_mask == 2 || rel_mask == 4))
+		rel_mask = 0;
 
 	return invalid;
 }
@@ -5110,7 +5110,6 @@ void VTAssembler::ParseExternalDefines(void)
 	int			startIndex, endIndex;
 	MString		def, sval;
 	int			valIdx, len;
-	int			value = -1;
 
 	// If zero length then we're done
 	if ((len = m_ExtDefines.GetLength()) == 0)
@@ -5207,7 +5206,7 @@ void VTAssembler::Parse(MString filename)
 	ParseExternalDefines();
 
 	// Try to assemble the file
-	if (success = ParseASMFile(filename, this))
+	if ((success = ParseASMFile(filename, this)) != 0)
 	{
 		// Test if #ifdef stack is zero (mis-matched if / else / end
 		if (m_IfDepth != 0)
@@ -5222,7 +5221,7 @@ void VTAssembler::Parse(MString filename)
 		}
 
 		// No parse errors!  Try to assemble
-		else if (success = Assemble())
+		else if ((success = Assemble()) != 0)
 		{
 			// Get Output filename
 			temp = filename.Right(4);
@@ -5860,7 +5859,7 @@ void VTAssembler::CalcIncludeDirs(void)
 		pToken = strtok(NULL, ",;");
 	}
 
-	delete pStr;
+	delete[] pStr;
 }
 
 CSegment::CSegment(const char *name, int type, CModule* initialMod)

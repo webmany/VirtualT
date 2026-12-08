@@ -129,7 +129,7 @@ Callback routine when a file is selected
 */
 void display_file(int index)
 {
-	int					addr1, addr2, c, x, y, lineno, maxline;
+	int					addr1, addr2 = 0, c, x, y, lineno, maxline;
 	char				line[1000], substr[10], linefmt[6], fill[7];
 	unsigned char		ch;
 	file_view_files_t	*pfile;
@@ -373,7 +373,7 @@ Callback routine when a file is selected
 */
 void cb_FileSelect(Fl_Widget* w, void*)
 {
-	int					index, x, usage, lowram;
+	int					index, x, usage = 0, lowram;
 	file_view_files_t	*pfile;
 	
 	lowram = get_memory16(gStdRomDesc->sLowRam);

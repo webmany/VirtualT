@@ -150,7 +150,6 @@ int main ( int argc, char* argv[] )
 		if (outfile != "stdout")
 			filestr.open(outfile.c_str(), fstream::out);
 		reply = "";
-		int retry = 0;				// Only wait so long for "Ok"
 		while (reply != "Ok")
 		{
 			// Get response

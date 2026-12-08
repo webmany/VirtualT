@@ -318,8 +318,6 @@ void syntax_error(const char *token_name)
 #define GET_INPUT {(PCB).input_code = (gAsm->m_fd != 0 && !gAbort) ? \
 	gAsm->preprocessor() : 0; }
 	
-//	fgetc(gAsm->m_fd) : 0; if ((PCB).input_code == 13) (PCB).input_code = fgetc(gAsm->m_fd);\
-//	}
 
 #define SYNTAX_ERROR { syntax_error(TOKEN_NAMES[(PCB).error_frame_token]); }
 

@@ -473,7 +473,6 @@ draw_pixels:	This routine draws the pixels on the display.
 void VTTDockVid::draw_pixels()
 {
 	int x=0;
-	int y=0;
 	int line;
 	uchar value;
     int  lastColor = -1;
@@ -881,7 +880,7 @@ void VTTDockVid::WriteData(uchar data)
     /* Draw the received byte */
     else //if (data >= ' ');
     {
-        int addr, line, c, mem_index, column, lastcolor = -1;
+        int addr, line, c, mem_index, column;
 
         if (m_CurY >= 200)
             Scroll();
@@ -977,7 +976,6 @@ void VTTDockVid::WriteData(uchar data)
 
 void VTTDockVid::XorCursor(void)
 {
-    int  line = m_CurY >> 3;
     int  col = m_CurX;
     int  num, x,y;
 

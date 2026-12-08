@@ -175,8 +175,8 @@ void VTObArray::SetSize(int nNewSize, int nGrowBy)
 	memcpy(pNew, m_pData, m_Count * sizeof(VTObject*));
 
 	// Delete old data
-    if (m_pData != NULL)
-        delete[] (char *)m_pData;
+	if (m_pData != NULL)
+		delete[] (char *)m_pData;
 
 	// Assign new data
 	m_pData = pNew;

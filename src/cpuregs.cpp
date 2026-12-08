@@ -677,7 +677,7 @@ void redraw_trace(Fl_Widget* w, void* pOpaque)
 	int		x, draw, lines, last_pc, last_sp;
 	char	lineStr[120], str[100];
 	int		trace_top = gcpuw->m_pTraceBox->y() + gcpuw->m_fontHeight - 4;
-	int		lookahead = 0, bold;
+	int		lookahead = 0, bold = 0;
 	int		selStart, selEnd;
 
 	// Clear rectangle
