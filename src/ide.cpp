@@ -1991,6 +1991,35 @@ void VT_Ide::Find(void)
 
 /*
 =============================================================
+Saves a search string in a Find combo's drop list, most
+recent first, without duplicates.
+=============================================================
+*/
+#define	FIND_HISTORY_MAX	20
+
+static void SaveFindHistory(Flu_Combo_List *pList, const char *pFind)
+{
+	int		x;
+
+	if (pFind == NULL || pFind[0] == '\0')
+		return;
+
+	// Already the most recent search: nothing to do
+	if (pList->list.size() > 0 && strcmp(pList->list.text(1), pFind) == 0)
+		return;
+
+	// Take out an earlier copy, then put it at the top
+	for (x = pList->list.size(); x >= 1; x--)
+		if (strcmp(pList->list.text(x), pFind) == 0)
+			pList->list.remove(x);
+	pList->list.insert(1, pFind);
+
+	while (pList->list.size() > FIND_HISTORY_MAX)
+		pList->list.remove(pList->list.size());
+}
+
+/*
+=============================================================
 FindAgain routine handles the Edit->Find Next menu item.
 The routine identifies the active window and calls the Fl 
 cut routine.
@@ -2025,6 +2054,7 @@ void VT_Ide::FindNext(void)
 
 		// Find the text
 		m_Search = pFind;
+		SaveFindHistory(m_pFindDlg->m_pFind, pFind);
 	}
 
 	if (!mw->ForwardSearch(m_Search, m_pFindDlg->m_pMatchCase->value()))
@@ -2090,6 +2120,7 @@ void VT_Ide::FindPrev(void)
 
 		// Find the text
 		m_Search = pFind;
+		SaveFindHistory(m_pFindDlg->m_pFind, pFind);
 	}
 
 	if (!mw->BackwardSearch(m_Search, m_pFindDlg->m_pMatchCase->value()))
@@ -2149,6 +2180,7 @@ void VT_Ide::ToolbarFind(Flu_Combo_List *pList)
 
 	// Find the text
 	m_Search = pFind;
+	SaveFindHistory(pList, pFind);
 	if (!mw->ForwardSearch(pFind, m_pFindDlg->m_pMatchCase->value()))
 	{
 		// Save the current position and search from beginning of file

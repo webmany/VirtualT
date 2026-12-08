@@ -65,6 +65,11 @@ On Linux, build from source (below).
   - failed reads returned stale bytes;
   - an interrupt taken twice inserted a stray byte.
 - **Icon and desktop launcher** for Linux (see below).
+- **Disassembler: REX flash blocks.** With REX or REX# on, *Disassemble*
+  lists each REX flash block that isn't blank, named from the REX
+  directory ("REX 8 TS-DOS"), and disassembles it as an option ROM.
+- **IDE Find history.** Searches from the Find dialog and the toolbar box
+  are saved in their drop lists, most recent first.
 
 ## Building on Linux
 

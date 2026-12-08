@@ -1,7 +1,6 @@
 This is a list of things that I still want to add / improve in VirtualT
 in no specfic order.
 
-- Update Disassembler to allow disassembly from REX FLASH regions.
 
 - Add debug information generation to Assembler and Linker.
 
@@ -9,7 +8,6 @@ in no specfic order.
 
 - Add interface to IDE to do source level single stepping using added debug info.
 
-- Update IDE Find Dialog to save searches to the drop list.
 
 - Update IDE FInd Dialog to perform Find In Files feature.
 

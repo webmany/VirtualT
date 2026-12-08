@@ -156,6 +156,7 @@ extern unsigned char	gOptROM[32768];
 extern unsigned char	gBaseMemory[65536];
 extern unsigned char	gReMem;
 extern int				gRex;
+extern amd_flash_t		gRexFlash;
 
 void			init_mem(void);
 void			reinit_mem(void);

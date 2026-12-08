@@ -304,6 +304,7 @@ public:
 	static void			CbOkay(Fl_Widget *w, void *pOpaque);
 	void				CbOkay(void);
 	void				PopulateTargetFiles(void);
+	void				AddRexBlocks(void);
 
 	Fl_Round_Button*	m_pDisRom;
 	Fl_Round_Button*	m_pDisTargetCo;
@@ -313,6 +314,7 @@ public:
 	Fl_Input*			m_pHostFilename;
 	Fl_Button*			m_pHostFileBrowse;
 	model_t_files_t		m_tFiles[100];
+	int					m_romBlock[80];		// REX flash block per m_whichRom item, -1 if none
 	int					m_tCount;
 	char				m_sHostFile[512];
 };
@@ -345,6 +347,12 @@ VTDisWhat::VTDisWhat(int x, int y, const char *title) :
 	}
 
 	m_whichRom->add("OptROM");
+
+	// With REX on, each REX flash block that isn't blank
+	for (int x = 0; x < (int) (sizeof(m_romBlock) / sizeof(m_romBlock[0])); x++)
+		m_romBlock[x] = -1;
+	if (gRex && gRexFlash.pFlash != NULL)
+		AddRexBlocks();
 	m_whichRom->value(0);
 
 	// Create a radio button to select in-memory Model T files
@@ -561,6 +569,99 @@ void VTDisWhat::CbCancel(Fl_Widget* w, void* pOpaque)
 
 /*
 ============================================================================
+Finds the REX directory in block 0 of the flash: REX# keeps it at 6100h,
+REX 4.8 at 4400h, REX 4.9 at 6400h.  Entries are 16 bytes: type byte (top
+two bits set, low six bits = block), 6-character name.  FFh ends the list.
+Returns the offset, or -1 if there is none.
+============================================================================
+*/
+static int rex_find_directory(const unsigned char* pFlash)
+{
+	static const int	sharp[3] = { 0x6100, 0x4400, 0x6400 };
+	static const int	classic[3] = { 0x4400, 0x6400, 0x6100 };
+	const int*			pCand = (gRex == REXSHARP) ? sharp : classic;
+	int					x;
+
+	for (x = 0; x < 3; x++)
+	{
+		const unsigned char* e = &pFlash[pCand[x]];
+		if (e[0] != 0xFF && (e[0] & 0xC0) == 0xC0 && e[1] >= ' ' && e[1] < 0x7F)
+			return pCand[x];
+	}
+	return -1;
+}
+
+/*
+============================================================================
+Copies the REX directory name of a flash block into pName (7 bytes), or ""
+if the directory has no entry for it.  Characters FLTK's menus treat
+specially are replaced.
+============================================================================
+*/
+static void rex_block_name(const unsigned char* pFlash, int dir, int block, char* pName)
+{
+	int		off, x;
+
+	pName[0] = '\0';
+	if (dir < 0)
+		return;
+	for (off = dir; off < dir + 0x1000; off += 16)
+	{
+		const unsigned char* e = &pFlash[off];
+		if (e[0] == 0xFF)
+			break;
+		if ((e[0] & 0xC0) != 0xC0 || (e[0] & 0x3F) != block)
+			continue;
+		for (x = 0; x < 6; x++)
+		{
+			char c = (char) e[1 + x];
+			if (c < ' ' || c > '~' || c == '/' || c == '\\' || c == '&' || c == '_')
+				c = '-';
+			pName[x] = c;
+		}
+		pName[6] = '\0';
+		for (x = 5; x >= 0 && (pName[x] == ' ' || pName[x] == '-'); x--)
+			pName[x] = '\0';
+		return;
+	}
+}
+
+/*
+============================================================================
+Adds the REX flash blocks that aren't blank to the ROM list, named from the
+REX directory where it has them ("REX 5 MPLAN").
+============================================================================
+*/
+void VTDisWhat::AddRexBlocks(void)
+{
+	const unsigned char*	pFlash = (const unsigned char*) gRexFlash.pFlash;
+	int						blocks = gRexFlash.iFlashSize / 32768;
+	int						dir = rex_find_directory(pFlash);
+	int						block, x, idx;
+	char					name[8], label[32];
+
+	for (block = 0; block < blocks; block++)
+	{
+		const unsigned char* p = &pFlash[block * 32768];
+		for (x = 0; x < 32768 && p[x] == 0xFF; x++)
+			;
+		if (x == 32768)
+			continue;
+
+		rex_block_name(pFlash, dir, block, name);
+		if (name[0])
+			snprintf(label, sizeof(label), "REX %d %s", block, name);
+		else
+			snprintf(label, sizeof(label), "REX %d", block);
+		idx = m_whichRom->add(label);
+		if (idx < 0 || idx >= (int) (sizeof(m_romBlock) / sizeof(m_romBlock[0])))
+			break;
+		m_romBlock[idx] = block;
+	}
+}
+
+/*
+============================================================================
 Callback for the DisWhat Okay button
 ============================================================================
 */
@@ -597,7 +698,14 @@ void VTDisWhat::CbOkay(void)
 		gpDis->m_EndAddress = ROMSIZE-1;
 
 		// Disassembling a ROM
-		if (strcmp(m_whichRom->text(), "Main ROM") == 0)
+		int block = m_romBlock[m_whichRom->value()];
+		if (block >= 0)
+		{
+			// A REX flash block, as the option ROM sees it
+			gpDis->CopyIntoMem((unsigned char *) &gRexFlash.pFlash[block * 32768], 32768);
+			gpDis->m_EndAddress = 32767;
+		}
+		else if (strcmp(m_whichRom->text(), "Main ROM") == 0)
 		{
 			// Copy the standard ROM into memory
 			gpDis->CopyIntoMem(gSysROM, ROMSIZE);
