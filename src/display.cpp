@@ -69,6 +69,8 @@
 #include "remote.h"
 #include "tpddserverlog.h"
 
+extern "C" void vt_set_window_icon(void);
+
 
 extern "C" {
 extern RomDescription_t		gM100_Desc;
@@ -2118,6 +2120,9 @@ void init_display(void)
 #endif
 
 	Fl::visual(FL_DOUBLE|FL_INDEX);
+
+	// Window / taskbar icon for every VirtualT window (vticon.cpp)
+	vt_set_window_icon();
 
 	if (gModel == MODEL_T200)
 		DispHeight = 128;
