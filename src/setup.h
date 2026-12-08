@@ -104,7 +104,8 @@ enum {
 	SETUP_MEM_REX,
 	SETUP_MEM_REX2,
     SETUP_MEM_QUAD,
-    SETUP_MEM_REX_QUAD
+    SETUP_MEM_REX_QUAD,
+	SETUP_MEM_REXSHARP		/* REX# (added last so saved settings keep their meaning) */
 };
 
 #ifdef __cplusplus

@@ -591,6 +591,10 @@
 				>
 			</File>
 			<File
+				RelativePath=".\src\rexsharpimages.c"
+				>
+			</File>
+			<File
 				RelativePath="src\romstrings.c"
 				>
 				<FileConfiguration

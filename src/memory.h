@@ -115,6 +115,17 @@ extern "C" {
 
 #define	REX							1
 #define	REX2						2
+#define	REXSHARP					4		/* REX# (REXsharp) */
+
+/* REX# returns this from command 7 (FW/HW ID).  REX Manager names the
+   hardware from bits 7-6 (00 REX, 40/80 REX#, C0 REXCPM) and shows bits 5-2
+   and 1-0 as "Firmware :v(r)".  The real REX# firmware number isn't
+   documented, so 2(0) is a placeholder. */
+#define	REXSHARP_HW_ID				0x88
+
+/* REX# takes command, data and address as three option-ROM reads on every
+   model (it has no ALE signal), as classic REX does on the PC-8201. */
+#define	REX_NO_ALE					((gModel == MODEL_PC8201) || (gRex == REXSHARP))
 
 #define	REX_ROM_REPLACEMENT			0x01
 #define	REX2_RAM_MODE				0x02

@@ -779,7 +779,8 @@ void init_mem(void)
 	gReMem = (mem_setup.mem_mode == SETUP_MEM_REMEM) || (mem_setup.mem_mode == SETUP_MEM_REMEM_RAMPAC);
 	gRampac = (mem_setup.mem_mode == SETUP_MEM_RAMPAC) || (mem_setup.mem_mode == SETUP_MEM_REMEM_RAMPAC);
     gRex = (mem_setup.mem_mode == SETUP_MEM_REX || mem_setup.mem_mode == SETUP_MEM_REX_QUAD) ? REX : 
-           (mem_setup.mem_mode == SETUP_MEM_REX2) ? REX2 : 0;
+           (mem_setup.mem_mode == SETUP_MEM_REX2) ? REX2 :
+           (mem_setup.mem_mode == SETUP_MEM_REXSHARP) ? REXSHARP : 0;
     gQuad = (mem_setup.mem_mode == SETUP_MEM_QUAD || mem_setup.mem_mode == SETUP_MEM_REX_QUAD) ? 1 : 0;
 
 	if (gRex)
@@ -1064,8 +1065,8 @@ void save_remem_ram(void)
 	/* Print error if unable to open the file */
 	if (fd == NULL)
 	{
-		char  msg[100];
-		sprintf(msg, "Could not save Remem file %s", mem_setup.remem_file);
+		char  msg[300];
+		snprintf(msg, sizeof(msg), "Could not save Remem file %s", mem_setup.remem_file);
 		show_error(msg);
 		return;
 	}
@@ -1104,8 +1105,8 @@ void save_rampac_ram(void)
 	/* Print error if unable to open the file */
 	if (fd == NULL)
 	{
-		char  msg[100];
-		sprintf(msg, "Could not save Rampac file %s", mem_setup.rampac_file);
+		char  msg[300];
+		snprintf(msg, sizeof(msg), "Could not save Rampac file %s", mem_setup.rampac_file);
 		show_error(msg);
 		return;
 	}
@@ -1143,8 +1144,8 @@ void save_rex2_ram(void)
 	/* Print error if unable to open the file */
 	if (fd == NULL)
 	{
-		char  msg[100];
-		sprintf(msg, "Could not save REX2 RAM file %s", mem_setup.rex2_ram_file);
+		char  msg[300];
+		snprintf(msg, sizeof(msg), "Could not save REX2 RAM file %s", mem_setup.rex2_ram_file);
 		show_error(msg);
 		return;
 	}
@@ -1179,8 +1180,8 @@ void save_rex_flash(void)
 	/* Print error if unable to open the file */
 	if (fd == NULL)
 	{
-		char  msg[100];
-		sprintf(msg, "Could not save REX file %s", mem_setup.rex_flash_file);
+		char  msg[300];
+		snprintf(msg, sizeof(msg), "Could not save REX file %s", mem_setup.rex_flash_file);
 		show_error(msg);
 		return;
 	}
@@ -1325,8 +1326,8 @@ void load_remem_ram(void)
 	/* Print error if unable to open the file */
 	if (fd == NULL)
 	{
-		char  msg[100];
-		sprintf(msg, "Could not open Remem file %s", mem_setup.remem_file);
+		char  msg[300];
+		snprintf(msg, sizeof(msg), "Could not open Remem file %s", mem_setup.remem_file);
 		show_error(msg);
 		return;
 	}
@@ -1400,8 +1401,8 @@ void load_rampac_ram(void)
 	/* Print error if unable to open the file */
 	if (fd == NULL)
 	{
-		char  msg[100];
-		sprintf(msg, "Could not open Rampac file %s", mem_setup.rampac_file);
+		char  msg[300];
+		snprintf(msg, sizeof(msg), "Could not open Rampac file %s", mem_setup.rampac_file);
 		show_error(msg);
 		return;
 	}
@@ -1437,8 +1438,8 @@ void load_rex_flash(void)
 	/* Print error if unable to open the file */
 	if (fd == NULL)
 	{
-		char  msg[100];
-		sprintf(msg, "Could not open REX file %s", mem_setup.rex_flash_file);
+		char  msg[300];
+		snprintf(msg, sizeof(msg), "Could not open REX file %s", mem_setup.rex_flash_file);
 		show_error(msg);
 		return;
 	}
@@ -1477,8 +1478,8 @@ void load_rex2_ram(void)
 	/* Print error if unable to open the file */
 	if (fd == NULL)
 	{
-		char  msg[100];
-		sprintf(msg, "Could not open REX2 RAM file %s", mem_setup.rex2_ram_file);
+		char  msg[300];
+		snprintf(msg, sizeof(msg), "Could not open REX2 RAM file %s", mem_setup.rex2_ram_file);
 		show_error(msg);
 		return;
 	}
@@ -1969,6 +1970,7 @@ void set_rom_bank(unsigned char bank)
 		{
 		case MODEL_M100:	/* Model 100 / 102 emulation */
 		case MODEL_M102:
+		case MODEL_M10:		/* Olivetti M10: same option ROM switch (port E8h bit 0) */
 		case MODEL_KC85:
 			// Default ROM size
 			gRomSize = 32768;
@@ -3142,8 +3144,12 @@ unsigned char rex_read(unsigned short address)
 		{
 			if (++gRexKeyState == 6)
 			{
-				/* Key sequence detected - switch to state zero */
+				/* Key sequence detected - switch to state zero, and start the
+				   matcher over for the next key (otherwise it next compares
+				   against the byte past the end of the key table and misses
+				   every other key) */
 				gRexState = 0;
+				gRexKeyState = 0;
 			}
 		}
 		else
@@ -3167,7 +3173,7 @@ unsigned char rex_read(unsigned short address)
 			/* For REX2 (PC8201), the state machine had to change because of no ALE.
 			   In this case, we transition to state 2 to await the data, then to state
 			   6 to await the address. */
-			if (gModel == MODEL_PC8201)
+			if (REX_NO_ALE)
 			{
 				// Go to state 2
 				gRexState = 2;
@@ -3184,8 +3190,11 @@ unsigned char rex_read(unsigned short address)
 			break;
 
 		case 7:		/* Read FW/HW ID */
-			gRexReturn = (gRex == REX2 ? 0x40 : 0) |
-						 (0x10) | gRexModel;
+			if (gRex == REXSHARP)
+				gRexReturn = REXSHARP_HW_ID;
+			else
+				gRexReturn = (gRex == REX2 ? 0x40 : 0) |
+							 (0x10) | gRexModel;
 			gRexState = 3;
 			return gRexReturn;
 
@@ -3210,7 +3219,7 @@ unsigned char rex_read(unsigned short address)
 		break;
 
 	case 2:		/* Send AAA, AD to Flash */
-		if (gModel == MODEL_PC8201)
+		if (REX_NO_ALE)
 		{
 			/* For REX3 (PC8201), we save the write data during state 2, then go to 
 			   state 6 to await the address */
@@ -3269,7 +3278,7 @@ unsigned char rex_read(unsigned short address)
 
 	case 6:		/* Send PA,PD to flash, first we receive PA */
 		/* Test for REX3 (PC8201) */
-		if (gModel == MODEL_PC8201)
+		if (REX_NO_ALE)
 		{
 			/* For REX3, we perform the write during state 6 */
 			switch (gRex3Cmd)
