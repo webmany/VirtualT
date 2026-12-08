@@ -30,6 +30,9 @@
 #ifndef MY_TEXT_BUFFER_H
 #define MY_TEXT_BUFFER_H
 
+#include <string>
+#include <vector>
+
 /* Maximum length in characters of a tab or control character expansion
    of a single buffer character */
 #define MY_TEXT_MAX_EXP_CHAR_LEN 20
@@ -84,6 +87,11 @@ class  My_Text_Buffer {
     void replace(int start, int end, const char *text);
     void copy(My_Text_Buffer* fromBuf, int fromStart, int fromEnd, int toPos);
     int undo(int *cp=0);
+    int redo(int *cp=0);
+    int can_undo() const { return !mUndoList.empty(); }
+    int can_redo() const { return !mRedoList.empty(); }
+    void clear_undo();
+    void undo_break() { mUndoBreak = 1; }
     void canUndo(char flag=1);
     int insertfile(const char *file, int pos, int buflen = 128*1024);
     int appendfile(const char *file, int buflen = 128*1024)
@@ -253,16 +261,23 @@ class  My_Text_Buffer {
     char mCanUndo;		/* if this buffer is used for attributes, it must
 				   not do any undo calls */
 
-    /* KDP:  2/23/2015.   Undo variables moved within Buffer class so they
-                          are not global and apply only to this buffer. */
+    /* Undo / redo history.  Each step is one or more edits that are undone
+       together: a run of typing, a run of Backspace or Delete, or a
+       replaced selection. */
+    struct UndoOp {
+      int pos;              // where the text was inserted or deleted
+      char inserted;        // 1: text was inserted, 0: text was deleted
+      std::string text;
+    };
+    typedef std::vector<UndoOp> UndoStep;
 
-    void undobuffersize(int n);
-    char* undobuffer;
-    int undobufferlength;
-    int undoat;	// points after insertion
-    int undocut;	// number of characters deleted there
-    int undoinsert;	// number of characters inserted
-    int undoyankcut;	// length of valid contents of buffer, even if undocut=0
+    void record_undo_(char inserted, int pos, const char *s, int len);
+    int apply_undo_step_(const UndoStep& step, int reverse);
+
+    std::vector<UndoStep> mUndoList;
+    std::vector<UndoStep> mRedoList;
+    char mUndoing;              // applying an undo / redo: don't record it
+    char mUndoBreak;            // next edit starts a new undo step
 };
 
 #endif

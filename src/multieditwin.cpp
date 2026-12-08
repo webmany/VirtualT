@@ -38,6 +38,7 @@
 #include <FL/Fl_File_Chooser.H>
 #include <FL/fl_ask.H>
 #include <stdio.h>
+#include <sys/stat.h>
 #include <string.h>
 #include <ctype.h>
 
@@ -163,6 +164,8 @@ Fl_Multi_Edit_Window::Fl_Multi_Edit_Window(int x, int y, int w, int h, const cha
 #endif
 	m_Modified = 0;
 	m_TabChange = 0;
+	m_FileTime = 0;
+	m_FileSize = -1;
 	m_Title = title;
 	this->label((const char *) m_Title);
 }
@@ -226,6 +229,7 @@ void Fl_Multi_Edit_Window::OpenFile(const MString& filename)
         m_tb->loadfile((const char *) filename);
         m_tb->canUndo(1);
         m_FileName = filename;
+        RememberFileTime();
         ext = filename.Right(4);
         ext.MakeLower();
         if (ext != ".asm" && ext != ".inc" && ext != ".lkr" && ext != ".lst")
@@ -239,6 +243,74 @@ void Fl_Multi_Edit_Window::OpenFile(const MString& filename)
     if (parent() != NULL)
 	    parent()->redraw();
 	m_Modified = 0;
+}
+
+/*
+===============================================================
+Remembers the file's modification time and size, to tell later
+whether something else changed it.
+===============================================================
+*/
+void Fl_Multi_Edit_Window::RememberFileTime(void)
+{
+	struct stat		st;
+
+	if (m_FileName != "" && stat((const char *) m_FileName, &st) == 0)
+	{
+		m_FileTime = (long) st.st_mtime;
+		m_FileSize = (long) st.st_size;
+	}
+	else
+	{
+		m_FileTime = 0;
+		m_FileSize = -1;
+	}
+}
+
+/*
+===============================================================
+Returns 1 if the file was changed on disk since it was loaded
+or saved here.  A file that was deleted doesn't count.
+===============================================================
+*/
+int Fl_Multi_Edit_Window::ChangedOnDisk(void)
+{
+	struct stat		st;
+
+	if (m_FileName == "" || m_FileSize < 0)
+		return 0;
+	if (stat((const char *) m_FileName, &st) != 0)
+		return 0;
+	return (long) st.st_mtime != m_FileTime || (long) st.st_size != m_FileSize;
+}
+
+/*
+===============================================================
+Loads the file again, keeping the cursor and scroll position
+as near as the new text allows.
+===============================================================
+*/
+void Fl_Multi_Edit_Window::ReloadFile(void)
+{
+	int		pos = insert_position();
+	int		top = mTopLineNum;
+
+	m_tb->canUndo(0);
+	m_tb->loadfile((const char *) m_FileName);
+	m_tb->canUndo(1);
+	RememberFileTime();
+
+	if (pos > m_tb->length())
+		pos = m_tb->length();
+	insert_position(pos);
+	scroll(top, 0);
+
+	if (m_Title.Right(1) == '*')
+		m_Title = m_Title.Left(m_Title.GetLength()-1);
+	label((const char *) m_Title);
+	m_Modified = 0;
+	if (parent() != NULL)
+		parent()->redraw();
 }
 
 /*
@@ -260,6 +332,7 @@ void Fl_Multi_Edit_Window::SaveFile(const MString& rootpath)
 	}
 
 	m_tb->savefile((const char *) m_FileName);
+	RememberFileTime();
 
 	// Check if buffer had been modified
 	if (m_Modified)
@@ -306,6 +379,7 @@ void Fl_Multi_Edit_Window::SaveAs(const MString& rootpath)
 
 	m_FileName = fc->value();
 	m_tb->savefile((const char *) m_FileName);
+	RememberFileTime();
 
 	MString title = fl_filename_name((const char *) m_FileName);
 	title = (char *) "Disassembler - " + title;

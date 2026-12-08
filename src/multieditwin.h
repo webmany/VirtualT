@@ -56,6 +56,9 @@ public:
 	int				ReplaceAll(const char * pFind, const char *pReplace);
 	int				ReplaceNext(const char * pFind, const char *pReplace);
 	int				IsModified(void) { return m_Modified; }
+	int				ChangedOnDisk(void);
+	void			ReloadFile(void);
+	void			RememberFileTime(void);
 	void			Modified(void);
 	void			ModifedCB(int, int, int, int, const char *);
 	const MString&	Filename(void) { return m_FileName; }
@@ -78,6 +81,8 @@ protected:
 	MString			m_Title;
 	int				m_Modified;
 	int				m_TabChange;
+	long			m_FileTime;		// file's modification time when loaded / saved
+	long			m_FileSize;		// and its size
 	int virtual		OkToClose(void);
 };
 

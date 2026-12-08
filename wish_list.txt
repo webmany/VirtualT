@@ -11,8 +11,6 @@ in no specfic order.
 
 - Update IDE FInd Dialog to perform Find In Files feature.
 
-- Add multi level Undo / Redo to IDE Editor windows.
-
 - Add interface to IDE to set and display variables in debug mode.
 
 - Modifiy IDE / Project settings window so it is resizable and uses a list on the 
@@ -38,9 +36,6 @@ in no specfic order.
 - Fix issue on Mac where File Browsing sometime doesn't work.
 
 - Fix issue on Mac where IDE doesn't work properly.
-
-- Add file modification tracking to IDE to auto-reload files that have been modified
-  outside the IDE / Editor window.
 
 - Add IDE icon bar.
 

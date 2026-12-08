@@ -108,6 +108,7 @@ class FL_EXPORT My_Text_Editor : public My_Text_Display {
     static int kf_paste(int c, My_Text_Editor* e);
     static int kf_select_all(int c, My_Text_Editor* e);
     static int kf_undo(int c, My_Text_Editor* e);
+    static int kf_redo(int c, My_Text_Editor* e);
 
   protected:
     int handle_key();

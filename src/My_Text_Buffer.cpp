@@ -72,26 +72,8 @@ static const char *ControlCodeTable[ 32 ] = {
   "dle", "dc1", "dc2", "dc3", "dc4", "nak", "syn", "etb",
   "can", "em", "sub", "esc", "fs", "gs", "rs", "us"};
 
-//static char* undobuffer;
-//static int undobufferlength;
-//static My_Text_Buffer* undowidget;
-//static int undoat;	// points after insertion
-//static int undocut;	// number of characters deleted there
-//static int undoinsert;	// number of characters inserted
-//static int undoyankcut;	// length of valid contents of buffer, even if undocut=0
-
-void My_Text_Buffer::undobuffersize(int n) 
-{
-  if (n > undobufferlength) {
-    if (undobuffer) {
-      do {undobufferlength *= 2;} while (undobufferlength < n);
-      undobuffer = (char*)realloc(undobuffer, undobufferlength);
-    } else {
-      undobufferlength = n+9;
-      undobuffer = (char*)malloc(undobufferlength);
-    }
-  }
-}
+// Most undo steps kept per buffer
+#define UNDO_MAX_STEPS  1000
 
 /*
 ** Create an empty text buffer of a pre-determined size (use this to
@@ -99,10 +81,8 @@ void My_Text_Buffer::undobuffersize(int n)
 ** will need to hold
 */
 My_Text_Buffer::My_Text_Buffer( int requestedSize ) {
-  undobuffer = NULL;
-  undocut = 0;
-  undoinsert = 0;
-  undobufferlength = 0;
+  mUndoing = 0;
+  mUndoBreak = 1;
   mLength = 0;
   mBuf = (char *)malloc( requestedSize + PREFERRED_GAP_SIZE );
   mGapStart = 0;
@@ -190,6 +170,9 @@ void My_Text_Buffer::text( const char *t ) {
 
   /* Zero all of the existing selections */
   update_selections( 0, deletedLength, 0 );
+
+  /* The old edits no longer apply */
+  clear_undo();
 
   /* Call the saved display routine(s) to update the screen */
   call_modify_callbacks( 0, deletedLength, insertedLength, 0, deletedText );
@@ -346,45 +329,116 @@ void My_Text_Buffer::copy( My_Text_Buffer *fromBuf, int fromStart,
   mGapStart += copiedLength;
   mLength += copiedLength;
   update_selections( toPos, 0, copiedLength );
+
+  /* Not recorded, so the undo history no longer matches the text */
+  clear_undo();
 }
 
 /*
-** remove text according to the undo variables or insert text 
-** from the undo buffer
+** Record an edit in the undo history.  Typing, Backspace and Delete runs
+** join the step before them; a newline ends a typing run.
+*/
+void My_Text_Buffer::record_undo_(char inserted, int pos, const char *s, int len) {
+  if (mUndoing || len <= 0) return;
+  if (!mCanUndo) {
+    // An edit that isn't recorded (loading a file): the history is stale
+    clear_undo();
+    return;
+  }
+  mRedoList.clear();
+
+  if (!mUndoBreak && !mUndoList.empty()) {
+    UndoStep& step = mUndoList.back();
+    UndoOp& last = step.back();
+    if (len == 1 && inserted && last.inserted
+        && pos == last.pos + (int) last.text.size()
+        && last.text[last.text.size() - 1] != '\n') {
+      last.text += s[0];                    // typing
+      return;
+    }
+    if (len == 1 && !inserted && !last.inserted) {
+      if (pos + 1 == last.pos) {            // Backspace
+        last.text.insert(last.text.begin(), s[0]);
+        last.pos = pos;
+        return;
+      }
+      if (pos == last.pos) {                // Delete
+        last.text += s[0];
+        return;
+      }
+    }
+    if (inserted && !last.inserted && step.size() == 1 && pos == last.pos) {
+      // text typed or pasted over a selection: one step with the delete
+      UndoOp op;
+      op.pos = pos; op.inserted = 1; op.text.assign(s, len);
+      step.push_back(op);
+      return;
+    }
+  }
+
+  UndoOp op;
+  op.pos = pos; op.inserted = inserted; op.text.assign(s, len);
+  mUndoList.push_back(UndoStep(1, op));
+  if (mUndoList.size() > UNDO_MAX_STEPS)
+    mUndoList.erase(mUndoList.begin());
+  mUndoBreak = 0;
+}
+
+/*
+** Undo (reverse = 1) or redo (reverse = 0) the edits of one step.  Returns
+** the cursor position after it.
+*/
+int My_Text_Buffer::apply_undo_step_(const UndoStep& step, int reverse) {
+  int cursor = 0;
+  int n = (int) step.size();
+
+  mUndoing = 1;
+  for (int i = 0; i < n; i++) {
+    const UndoOp& op = step[reverse ? n - 1 - i : i];
+    int len = (int) op.text.size();
+    if (op.inserted == reverse) {
+      remove(op.pos, op.pos + len);
+      cursor = op.pos;
+    } else {
+      insert(op.pos, op.text.c_str());
+      cursor = op.pos + len;
+    }
+  }
+  mUndoing = 0;
+  mUndoBreak = 1;
+  return cursor;
+}
+
+/*
+** Undo the most recent step.  Returns 0 if there is nothing to undo.
 */
 int My_Text_Buffer::undo(int *cursorPos) {
-  //if (undowidget != this || !undocut && !undoinsert &&!mCanUndo) return 0;
-  if (!undocut && !undoinsert &&!mCanUndo) return 0;
-
-  int ilen = undocut;
-  int xlen = undoinsert;
-  int b = undoat-xlen;
-
-  if (xlen && undoyankcut && !ilen) {
-    ilen = undoyankcut;
-  }
-
-  if (xlen && ilen) {
-    undobuffersize(ilen+1);
-    undobuffer[ilen] = 0;
-    char *tmp = strdup(undobuffer);
-    replace(b, undoat, tmp);
-    if (cursorPos) *cursorPos = mCursorPosHint;
-    free(tmp);
-  }
-  else if (xlen) {
-    remove(b, undoat);
-    if (cursorPos) *cursorPos = mCursorPosHint;
-  }
-  else if (ilen) {
-    undobuffersize(ilen+1);
-    undobuffer[ilen] = 0;
-    insert(undoat, undobuffer);
-    if (cursorPos) *cursorPos = mCursorPosHint;
-    undoyankcut = 0;
-  }
-
+  if (mUndoList.empty()) return 0;
+  UndoStep step = mUndoList.back();
+  mUndoList.pop_back();
+  int cursor = apply_undo_step_(step, 1);
+  mRedoList.push_back(step);
+  if (cursorPos) *cursorPos = cursor;
   return 1;
+}
+
+/*
+** Redo the most recently undone step.  Returns 0 if there is nothing to redo.
+*/
+int My_Text_Buffer::redo(int *cursorPos) {
+  if (mRedoList.empty()) return 0;
+  UndoStep step = mRedoList.back();
+  mRedoList.pop_back();
+  int cursor = apply_undo_step_(step, 0);
+  mUndoList.push_back(step);
+  if (cursorPos) *cursorPos = cursor;
+  return 1;
+}
+
+void My_Text_Buffer::clear_undo() {
+  mUndoList.clear();
+  mRedoList.clear();
+  mUndoBreak = 1;
 }
 
 /*
@@ -1378,19 +1432,7 @@ int My_Text_Buffer::insert_( int pos, const char *s ) {
   mLength += insertedLength;
   update_selections( pos, 0, insertedLength );
 
-  if (mCanUndo) {
-    //if ( undowidget==this && undoat==pos && undoinsert ) {
-    if ( undoat==pos && undoinsert ) {
-      undoinsert += insertedLength;
-    }
-    else {
-      undoinsert = insertedLength;
-      undoyankcut = (undoat==pos) ? undocut : 0 ;
-    }
-    undoat = pos+insertedLength;
-    undocut = 0;
-    //undowidget = this;
-  }
+  record_undo_(1, pos, s, insertedLength);
 
   return insertedLength;
 }
@@ -1401,42 +1443,21 @@ int My_Text_Buffer::insert_( int pos, const char *s ) {
 ** the delete).
 */
 void My_Text_Buffer::remove_( int start, int end ) {
-  /* if the gap is not contiguous to the area to remove, move it there */
-
-  if (mCanUndo) {
-    //if ( undowidget==this && undoat==end && undocut ) {
-    if ( undoat==end && undocut ) {
-      undobuffersize( undocut+end-start+1 );
-      memmove( undobuffer+end-start, undobuffer, undocut );
-      undocut += end-start;
-    } 
-    else {
-      undocut = end-start;
-      undobuffersize(undocut);
-    }
-    undoat = start;
-    undoinsert = 0;
-    undoyankcut = 0;
-    //undowidget = this;
-  }
-
-  if ( start > mGapStart ) {
-    if (mCanUndo)
-      memcpy( undobuffer, mBuf+(mGapEnd-mGapStart)+start, end-start );
-    move_gap( start );
-  }
-  else if ( end < mGapStart ) {
-    if (mCanUndo)
-      memcpy( undobuffer, mBuf+start, end-start );
-    move_gap( end );
-  }
-  else {
-    int prelen = mGapStart - start;
+  /* save the text for undo */
+  if (!mUndoing && end > start) {
     if (mCanUndo) {
-      memcpy( undobuffer, mBuf+start, prelen );
-      memcpy( undobuffer+prelen, mBuf+mGapEnd, end-start-prelen);
-    }
+      char *deleted = text_range( start, end );
+      record_undo_( 0, start, deleted, end - start );
+      free( deleted );
+    } else
+      clear_undo();
   }
+
+  /* if the gap is not contiguous to the area to remove, move it there */
+  if ( start > mGapStart )
+    move_gap( start );
+  else if ( end < mGapStart )
+    move_gap( end );
 
   /* expand the gap to encompass the deleted characters */
   mGapEnd += end - mGapStart;

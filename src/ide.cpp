@@ -60,6 +60,11 @@
 #include "pref_form.h"
 #include "file.h"
 #include "memory.h"
+#include <FL/fl_ask.H>
+#include <FL/filename.H>
+
+// How often the IDE looks for open files changed outside it
+#define FILE_CHECK_SECONDS	2.0
 
 /*
 =======================================================
@@ -115,6 +120,8 @@ void cb_open_project(Fl_Widget* w, void*);
 void cb_save_project(Fl_Widget* w, void*);
 // Define Edit menu callbacks
 void cb_undo(Fl_Widget* w, void*);
+void cb_redo(Fl_Widget* w, void*);
+static void cb_check_files(void* pOpaque);
 void cb_copy(Fl_Widget* w, void*);
 void cb_cut(Fl_Widget* w, void*);
 void cb_paste(Fl_Widget* w, void*);
@@ -170,6 +177,7 @@ Fl_Menu_Item gIde_menuitems[] = {
 	{ 0 },
   { "&Edit", 0, 0, 0, FL_SUBMENU },
   { "&Undo",				'u',				cb_undo, 0, 0 },
+	{ "&Redo",				0,					cb_redo, 0, 0 },
 	{ "Copy",				'c',				cb_copy, 0, 0 },
 	{ "Cut",				't',				cb_cut, 0, 0 },
 	{ "&Paste",				'p',				cb_paste, 0, FL_MENU_DIVIDER},
@@ -718,6 +726,17 @@ void cb_undo(Fl_Widget* w, void*)
 {
 	if (gpIde != NULL)
 		gpIde->Undo();
+}
+
+/*
+=======================================================
+Callback routine for redo operation
+=======================================================
+*/
+void cb_redo(Fl_Widget* w, void*)
+{
+	if (gpIde != NULL)
+		gpIde->Redo();
 }
 
 /*
@@ -1629,10 +1648,66 @@ VT_Ide::VT_Ide(int x, int y, int w, int h, const char *title)
 	m_LastDir = ".";
 	m_OpenLocation = 0;
 	gRootpath = path;
+
+	// Watch open files for changes made outside the IDE
+	Fl::add_timeout(FILE_CHECK_SECONDS, cb_check_files, this);
+}
+
+/*
+=============================================================
+Timer callback: looks for open files changed outside the IDE.
+=============================================================
+*/
+static void cb_check_files(void* pOpaque)
+{
+	VT_Ide*		pIde = (VT_Ide *) pOpaque;
+
+	if (pIde->visible_r())
+		pIde->CheckFilesChanged();
+	Fl::repeat_timeout(FILE_CHECK_SECONDS, cb_check_files, pOpaque);
+}
+
+/*
+=============================================================
+Reloads open files that were changed outside the IDE.  An
+unchanged buffer is reloaded quietly; one with edits asks
+first.  Either way each change is handled once.
+=============================================================
+*/
+void VT_Ide::CheckFilesChanged(void)
+{
+	int children = m_EditTabs->children();
+	for (int c = 0; c < children; c++)
+	{
+		Fl_Multi_Edit_Window* mw = dynamic_cast<Fl_Multi_Edit_Window*>(m_EditTabs->child(c));
+		if (mw == NULL || !mw->ChangedOnDisk())
+			continue;
+
+		if (!mw->IsModified())
+		{
+			mw->ReloadFile();
+			continue;
+		}
+
+		// Return, Escape and closing the dialog all keep the edits
+		const char* name = fl_filename_name((const char *) mw->Filename());
+#if FL_API_VERSION >= 10308
+		int reload = fl_choice_n("%s has been changed outside the IDE.\n"
+				"Reload it and lose your changes?", "Reload", "Keep Mine", NULL, name) == 0;
+#else
+		int reload = fl_choice("%s has been changed outside the IDE.\n"
+				"Reload it and lose your changes?", "Keep Mine", "Reload", NULL, name) == 1;
+#endif
+		if (reload)
+			mw->ReloadFile();
+		else
+			mw->RememberFileTime();
+	}
 }
 
 VT_Ide::~VT_Ide()
 {
+	Fl::remove_timeout(cb_check_files, this);
 	m_EditTabs->clear();
 
 	delete m_pReplaceDlg;
@@ -1927,6 +2002,23 @@ void VT_Ide::Undo(void)
 		return;
 	
 	My_Text_Editor::kf_undo(0, mw);
+}
+
+/*
+=============================================================
+Redo routine handles the Edit->Redo menu item.
+=============================================================
+*/
+void VT_Ide::Redo(void)
+{
+	Fl_Multi_Edit_Window*	mw;
+
+	// First get a pointer to the active (topmost) window
+	mw = (Fl_Multi_Edit_Window*) m_EditTabs->value();
+	if (mw == NULL)
+		return;
+	
+	My_Text_Editor::kf_redo(0, mw);
 }
 
 /*

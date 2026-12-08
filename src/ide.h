@@ -197,6 +197,8 @@ public:
 	void			Cut(void);
 	void			Paste(void);
 	void			Undo(void);
+	void			Redo(void);
+	void			CheckFilesChanged(void);
 	void			Find(void);
 	void			FindNext(void);
 	void			FindPrev(void);

@@ -100,6 +100,8 @@ static struct {
 //{ FL_Clear,	  0,                        My_Text_Editor::delete_to_eol },
   { 'z',          FL_CTRL,                  My_Text_Editor::kf_undo	  },
   { '/',          FL_CTRL,                  My_Text_Editor::kf_undo	  },
+  { 'y',          FL_CTRL,                  My_Text_Editor::kf_redo	  },
+  { 'z',          FL_CTRL|FL_SHIFT,         My_Text_Editor::kf_redo	  },
   { 'x',          FL_CTRL,                  My_Text_Editor::kf_cut        },
   { FL_Delete,    FL_SHIFT,                 My_Text_Editor::kf_cut        },
   { 'c',          FL_CTRL,                  My_Text_Editor::kf_copy       },
@@ -111,6 +113,7 @@ static struct {
 #ifdef __APPLE__
   // Define CMD+key accelerators...
   { 'z',          FL_COMMAND,               My_Text_Editor::kf_undo       },
+  { 'z',          FL_COMMAND|FL_SHIFT,      My_Text_Editor::kf_redo       },
   { 'x',          FL_COMMAND,               My_Text_Editor::kf_cut        },
   { 'c',          FL_COMMAND,               My_Text_Editor::kf_copy       },
   { 'v',          FL_COMMAND,               My_Text_Editor::kf_paste      },
@@ -393,6 +396,19 @@ int My_Text_Editor::kf_paste(int, My_Text_Editor* e) {
 int My_Text_Editor::kf_select_all(int, My_Text_Editor* e) {
   e->buffer()->select(0, e->buffer()->length());
   return 1;
+}
+
+int My_Text_Editor::kf_redo(int , My_Text_Editor* e) {
+  e->buffer()->unselect();
+  int crsr;
+  int ret = e->buffer()->redo(&crsr);
+  if (ret)
+  {
+	  e->insert_position(crsr);
+	  e->show_insert_position();
+	  if (e->when()&FL_WHEN_CHANGED) e->do_callback(); else e->set_changed();
+  }
+  return ret;
 }
 
 int My_Text_Editor::kf_undo(int , My_Text_Editor* e) {

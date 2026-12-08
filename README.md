@@ -70,6 +70,11 @@ On Linux, build from source (below).
   directory ("REX 8 TS-DOS"), and disassembles it as an option ROM.
 - **IDE Find history.** Searches from the Find dialog and the toolbar box
   are saved in their drop lists, most recent first.
+- **IDE Undo / Redo.** Editor windows keep a full undo history (up to
+  1000 steps): a run of typing, Backspace or Delete is one step. Redo is
+  Ctrl+Y or Ctrl+Shift+Z (Cmd+Shift+Z on macOS), and on the Edit menu.
+- **IDE auto-reload.** A file changed outside the IDE is reloaded. If it
+  has unsaved edits, the IDE asks first; Return or Escape keeps them.
 
 ## Building on Linux
 
