@@ -58,8 +58,14 @@ endif
 # ================================
 # Define our linker flags and libs
 # ================================
+ifdef DARWIN
+# macOS: FLTK draws with Cocoa; its --ldflags bring the frameworks and libs
+LDFLAGS		+=	$(shell $(FLTKCONFIG) --use-images --ldflags)
+LIBFILES	=	-lc++ -lm -lpthread
+else
 LDFLAGS		+=	$(shell $(FLTKCONFIG) --use-images --ldflags) -L/usr/X11R6/lib
 LIBFILES	=	-lstdc++ $(FLTKLIB) -lm -lc -lX11 -lpthread -ldl -ljpeg -lpng -lXft -lXinerama -lfontconfig -lXext
+endif
 
 # =============================
 # Defines for MacOSX builds

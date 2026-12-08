@@ -1,6 +1,4 @@
-CFLAGS		+=	-D__unix__ -I/usr/include/malloc/ -arch i386 -arch ppc
-CPPFLAGS	+=	-D__unix__ -I/usr/include/malloc/ -arch i386 -arch ppc
-FLTKDIR	    ?=	/usr/local/bin
-
-#post:
-#	/usr/local/bin/fltk-config --post virtualt
+# macOS (Apple clang, FLTK from Homebrew: brew install fltk)
+CFLAGS		+=	-D__unix__
+CPPFLAGS	+=	-D__unix__
+DARWIN		=	1

@@ -46,8 +46,20 @@ This builds `virtualt` and `vt_client` in the top folder. VirtualT uses
 the folder it is started from for its ROMs, RAM and flash files, so run
 it from a folder of its own, such as `~/.virtualt`.
 
-The Windows (Visual Studio) and macOS build files are from upstream and
-have not been tested in this fork.
+## Building on macOS
+
+Install Xcode (or its command line tools) and FLTK, then run `make`:
+
+```bash
+brew install fltk
+make
+```
+
+This builds `virtualt` and `vt_client` in the top folder, as on Linux.
+Tested with Apple clang 17 and FLTK 1.4.5 on macOS 15.
+
+The Windows (Visual Studio) build files are from upstream and have not been
+tested in this fork.
 
 ## Icon and app-menu launcher (Linux)
 
