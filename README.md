@@ -56,7 +56,36 @@ make
 ```
 
 This builds `virtualt` and `vt_client` in the top folder, as on Linux.
-Tested with Apple clang 17 and FLTK 1.4.5 on macOS 15.
+`make` builds for each supported Mac architecture (arm64, x86_64) that the
+FLTK library has, and says which. Homebrew's FLTK has only the Mac's own
+architecture, so that build runs on Macs like the one it was built on.
+`ARCHS="arm64"` (or `"x86_64"`) picks one.
+
+### Universal build (Apple silicon and Intel)
+
+For one binary that runs on both, build FLTK for both architectures with
+its bundled image libraries, then point `make` at it:
+
+```bash
+# in the FLTK 1.4 source folder
+cmake -B build -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+      -DCMAKE_INSTALL_PREFIX=$HOME/fltk-universal \
+      -DFLTK_BUILD_TEST=OFF -DFLTK_BUILD_EXAMPLES=OFF -DFLTK_BUILD_FLUID=OFF \
+      -DFLTK_BUILD_FLTK_OPTIONS=OFF -DFLTK_BUILD_SHARED_LIBS=OFF -DFLTK_BUILD_GL=OFF \
+      -DFLTK_USE_SYSTEM_LIBJPEG=OFF -DFLTK_USE_SYSTEM_LIBPNG=OFF -DFLTK_USE_SYSTEM_ZLIB=OFF
+cmake --build build && cmake --install build
+
+# in VirtualT
+make clean
+make FLTKCONFIG=$HOME/fltk-universal/bin/fltk-config MACOSX_MIN=11.0
+```
+
+`lipo -archs virtualt` then shows `x86_64 arm64`. The binary needs only
+system libraries and runs on macOS 11 or later.
+
+Tested with Apple clang 17 and FLTK 1.4.5 on an Intel Mac with macOS 15
+(the arm64 half was built but not run).
 
 The Windows (Visual Studio) build files are from upstream and have not been
 tested in this fork.

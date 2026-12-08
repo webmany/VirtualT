@@ -45,7 +45,6 @@ FLTKLIB     =   $(shell $(FLTKCONFIG) --use-images --libs)
 CFLAGS      +=  $(shell $(FLTKCONFIG) --use-images --cflags)
 CPPFLAGS    +=  $(shell $(FLTKCONFIG) --use-images --cxxflags)
 endif
-POSTBUILD	=   $(FLTKCONFIG) --use-images --post
 
 ifeq ($(FLTKLIB),)
 ifneq ($(FLTKDIR),)
@@ -59,19 +58,27 @@ endif
 # Define our linker flags and libs
 # ================================
 ifdef DARWIN
-# macOS: FLTK draws with Cocoa; its --ldflags bring the frameworks and libs
-LDFLAGS		+=	$(shell $(FLTKCONFIG) --use-images --ldflags)
+# macOS: FLTK draws with Cocoa; its --ldflags bring the frameworks and libs.
+# Build for every supported architecture (arm64, x86_64) that FLTK's library
+# has: a universal FLTK gives a universal VirtualT. ARCHS="..." overrides,
+# MACOSX_MIN=11.0 sets the oldest macOS it runs on. (Dependency files are
+# made without the -arch flags: clang can't make them for several at once.)
+MAC_ARCHS	:=	arm64 x86_64
+FLTK_ARCHS	:=	$(shell lipo -archs $(lastword $(shell $(FLTKCONFIG) --libs)) 2>/dev/null)
+ARCHS		?=	$(filter $(MAC_ARCHS),$(FLTK_ARCHS))
+ifeq ($(strip $(ARCHS))$(filter clean info,$(MAKECMDGOALS)),)
+$(error No supported architecture ($(MAC_ARCHS)) in FLTK's library; is fltk-config FLTK 1.4?)
+endif
+ARCHFLAGS	:=	$(foreach a,$(ARCHS),-arch $(a)) $(if $(MACOSX_MIN),-mmacosx-version-min=$(MACOSX_MIN))
+CFLAGS		+=	$(ARCHFLAGS)
+CPPFLAGS	+=	$(ARCHFLAGS)
+LDFLAGS		+=	$(ARCHFLAGS) $(shell $(FLTKCONFIG) --use-images --ldflags)
 LIBFILES	=	-lc++ -lm -lpthread
+$(info Building for $(ARCHS))
 else
 LDFLAGS		+=	$(shell $(FLTKCONFIG) --use-images --ldflags) -L/usr/X11R6/lib
 LIBFILES	=	-lstdc++ $(FLTKLIB) -lm -lc -lX11 -lpthread -ldl -ljpeg -lpng -lXft -lXinerama -lfontconfig -lXext
 endif
-
-# =============================
-# Defines for MacOSX builds
-# =============================
-MACLDFLAGS	=	$(shell $(FLTKCONFIG) --use-images --ldflags) -arch i386 -arch ppc
-MACLIBFILES	=	-lstdc++ `$(FLTKCONFIG) --use-images --ldstaticflags --use-images` --lm -lpthread
 
 # ====================================
 # Define all source files for VirtualT
@@ -132,17 +139,7 @@ else
 		fi; \
 	done
 	@echo "Linking" $(VIRTUALT)
-	if test -f /Developer/Tools/Rez; then \
-		g++ $(MACLDFLAGS) $(OBJECTS) $(MACLIBFILES) -o $@ ; \
-	else \
-		$(CC) $(LDFLAGS) $(OBJECTS) $(LIBFILES) -o $@ ; \
-	fi;
-	cd ..
-
-	# If bulding on MacOS, post the resource file to the executable
-	if test -f /Developer/Tools/Rez; then \
-		$(POSTBUILD) $(VIRTUALT); \
-	fi;
+	$(CC) $(LDFLAGS) $(OBJECTS) $(LIBFILES) -o $@
 endif
 
 # ========================
@@ -155,12 +152,7 @@ ifndef FLTKLIB
 	exit 1
 else
 	@echo "Linking" $(CLIENT)
-	if test -f /Developer/Tools/Rez; then \
-		g++ $(MACLDFLAGS) $(CLIENT_OBJS) $(MACLIBFILES) -o $@ ; \
-	else \
-		$(CC) $(LDFLAGS) $(CLIENT_OBJS) $(LIBFILES) -o $@ ; \
-	fi
-	cd ..
+	$(CC) $(LDFLAGS) $(CLIENT_OBJS) $(LIBFILES) -o $@
 endif
 
 # ============================================================
@@ -174,7 +166,7 @@ ifndef FLTKLIB
 else
 	@echo "Compiling" $*.cpp
 	$(CC) $(CPPFLAGS) -c $< -o $@
-	@$(CC) -MM -MT $(OBJDIR)/$*.o $(CPPFLAGS) $(SRCDIR)/$*.cpp > $(DEPDIR)/$*.d
+	@$(CC) -MM -MT $(OBJDIR)/$*.o $(filter-out -arch $(ARCHS),$(CPPFLAGS)) $(SRCDIR)/$*.cpp > $(DEPDIR)/$*.d
 endif
 
 # Now the rule for C files
@@ -186,7 +178,7 @@ ifndef FLTKLIB
 else
 	@echo "Compiling" $*.c
 	$(CC) $(CFLAGS) -c $< -o $@
-	@$(CC) -MM -MT $(OBJDIR)/$*.o $(CFLAGS) $(SRCDIR)/$*.c > $(DEPDIR)/$*.d
+	@$(CC) -MM -MT $(OBJDIR)/$*.o $(filter-out -arch $(ARCHS),$(CFLAGS)) $(SRCDIR)/$*.c > $(DEPDIR)/$*.d
 endif
 
 # =============================
@@ -202,7 +194,7 @@ clean:
 	-rm -rf vt_client
 
 # ================================================
-# Provide info for building FLTK, Tiger, Leopard versions
+# Provide info for building FLTK
 # Windows, Linux, etc.
 # ================================================
 .PHONY: info
@@ -210,20 +202,10 @@ info:
 	@echo
 	@echo "Virtual T make Info"
 	@echo "==================="
-	@echo "  To build VirtualT, you must first build the FLTK libraries"
-	@echo "  and the FLTK sub-components zlib, png and jpeg.  For MacOSX"
-	@echo "  if you are tyring to build a universal build, you should"
-	@echo "  configure fltk with"
+	@echo "  To build VirtualT you need FLTK 1.4 (with fltk-config) and"
+	@echo "  the jpeg, png and zlib libraries."
 	@echo
-	@echo "        ./configure --with-archflags=\"-arch i386 -arch ppc\""
-	@echo
-	@echo "  When compiling FLTK for a version of OSX earlier than the"
-	@echo "  running version, us a configure line something smilar to:"
-	@echo
-	@echo "        MACOSX_DEPLOYMENT_TARGET=10.4 ./configure CXX=\"/usr/bin/g++-4.0\" \\"
-	@echo "           CC=\"/usr/bin/gcc-4.0\" \\"
-	@echo "           CPP=\"/usr/bin/cpp-4.0\" \\"
-	@echo "           CFLAGS=\"-isysroot /Developer/SDKs/MacOSX10.4u.sdk\" \\"
-	@echo "           --with-archflags=\"-arch i386 -arch ppc\""
+	@echo "  macOS:  brew install fltk"
+	@echo "  Linux:  install your distribution's FLTK 1.4 development package"
 	@echo
 
