@@ -118,7 +118,6 @@ private:
 	int					m_Mode;			// STEP_xxx while running
 	int					m_StartSP;		// SP when the step began
 	int					m_TempAddr;		// run to cursor address, -1 if none
-	long				m_Steps;		// instructions since resuming
 	int					m_StopReported;
 	int					m_ReportedPC;
 	int					m_StopByUs;		// we set gStopped

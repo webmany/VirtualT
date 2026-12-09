@@ -6,6 +6,36 @@ VirtualT Release.txt
 This file lists the changes and additions for each of the versions of VirtualT since v0.3
 
 =====================
+v1.8 (webmany fork)
+=====================
+
+The full list, with details, is under "Changes in this fork" in README.md.
+
+1.  Builds on current Linux (GCC 16) and macOS (Apple clang 17) with FLTK 1.4,
+    including universal (arm64 + x86_64) macOS builds.  PowerPC support removed.
+
+2.  REX 4.8 / 4.9 for Create Default Flash, and REX# (REXsharp) as a memory option
+    on the M100, T102, T200, PC-8201 and M10.
+
+3.  Serial port fixes on Linux (TPDD loading on the Tandy 200), and serial
+    activity lights in the status bar.
+
+4.  Disassembler shows REX flash blocks.  Several Memory Editor windows.
+
+5.  IDE: Undo / Redo history, auto-reload of changed files, Find in Files, working
+    Find options, reworked Project Settings with per-model profiles.
+
+6.  IDE source-level debugging: assembler and linker debug info, breakpoints,
+    step into / over / out, run to cursor, Debug and Watch tabs.
+
+7.  Assembler #ifdef / #ifndef fixes.  Fixed crashes closing the Memory Editor and
+    using Find Next before any search.
+
+8.  Debug monitoring (IDE debugger, CPU Registers, socket breakpoints) slows the
+    emulation much less.  The socket speed command no longer freezes the
+    emulation when going from max speed back to 2.4 MHz on macOS and Linux.
+
+=====================
 v1.7 4/7/2014
 =====================
 

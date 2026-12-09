@@ -72,7 +72,6 @@ VT_IdeDebug::VT_IdeDebug()
 	m_Mode = STEP_NONE;
 	m_StartSP = 0;
 	m_TempAddr = -1;
-	m_Steps = 0;
 	m_StopReported = 0;
 	m_ReportedPC = -1;
 	m_StopByUs = 0;
@@ -478,7 +477,6 @@ void VT_IdeDebug::Resume(int mode)
 	m_Mode = mode;
 	m_TempAddr = -1;
 	m_StartSP = SP;
-	m_Steps = 0;
 	m_StopReported = 0;
 	m_ReportedPC = -1;
 	m_CurFile.clear();
@@ -521,6 +519,11 @@ void VT_IdeDebug::Monitor(int reason)
 	int pc = PC;
 	if (!gStopped)
 	{
+		// Fast path, taken for nearly every instruction: no breakpoint, not
+		// the run to cursor address, and not the start of a line to step to
+		if (!m_BpAddr[pc] && pc != m_TempAddr && (m_Mode == STEP_NONE || !m_LineStart[pc]))
+			return;
+
 		int stop = 0;
 
 		// The emulator calls us before each instruction and never twice for
@@ -546,7 +549,6 @@ void VT_IdeDebug::Monitor(int reason)
 				m_StopReason = "Step";
 			}
 		}
-		m_Steps++;
 		if (!stop)
 			return;
 		m_Mode = STEP_NONE;

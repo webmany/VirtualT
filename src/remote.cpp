@@ -548,8 +548,10 @@ void cb_remote_debug(int reason)
 				}
 			}
 		}
-		// Test for address read / write breakpoints
-		if (!gStopped)
+		// Test for address read / write breakpoints.  Only the break command
+		// sets them (and gBreakActive), so skip decoding every instruction
+		// when the IDE or another window is the reason for debug monitoring
+		if (!gStopped && gBreakActive)
 		{
 			if (check_mem_access_break())
 			{

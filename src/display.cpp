@@ -1508,15 +1508,18 @@ void remote_set_speed(int speed)
 			gMaintCount = 4096; 
 			break;
 #else
-		case 0: gMaintCount = 4096; break;
-		case 1: gMaintCount = 8192; break;
-		case 2: gMaintCount = 16384; break;
+		// Reset the throttle target as the Speed menu does.  Without it, going
+		// from max speed back to 2.4 MHz left the cycle count far ahead of the
+		// throttle, and the emulation slept until real time caught up
+		case 0: set_target_frequency(VT_SPEED0_FREQ); gMaintCount = 4096; break;
+		case 1: set_target_frequency(VT_SPEED1_FREQ); gMaintCount = 8192; break;
+		case 2: set_target_frequency(VT_SPEED2_FREQ); gMaintCount = 16384; break;
 #ifdef __APPLE__
-		case 3: gMaintCount = 65536; break;
+		case 3: set_target_frequency(VT_SPEED3_FREQ); gMaintCount = 65536; break;
 #else
-		case 3: gMaintCount = 131072; break;
+		case 3: set_target_frequency(VT_SPEED3_FREQ); gMaintCount = 131072; break;
 #endif
-		default: gMaintCount = 4096; break;
+		default: set_target_frequency(VT_SPEED0_FREQ); gMaintCount = 4096; break;
 #endif
 	}
 

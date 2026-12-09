@@ -4,7 +4,7 @@ VirtualT emulates the Tandy TRS-80 Model 100, Tandy 102, Tandy 200,
 NEC PC-8201A, PC-8300, Kyotronic KC-85 and Olivetti M10 laptops, with an IDE, assembler,
 debugger, peripheral emulation and a socket interface for remote control.
 It was written by Ken Pettit; version 1.7 (2015) is the last upstream
-release. The full manual is in [doc/](doc/) and the change history in
+release, and this fork is version 1.8. The full manual is in [doc/](doc/) and the change history in
 [release.txt](release.txt).
 
 This fork keeps VirtualT building and running on current Linux and macOS
@@ -114,6 +114,14 @@ On Linux, build from source (below).
   shows the stop location, registers and stack; the Watch tab shows
   labels, registers and addresses as bytes, words, strings or hex dumps.
   Breakpoints and watches are saved in the project's `.dbs` file.
+- **Faster debug monitoring.** With the IDE debugger (or another debug
+  window) attached, maximum emulation speed dropped to under a third. The
+  per-instruction check no longer unlocks and relocks the socket lock, and
+  the socket's memory breakpoint check only runs when such breakpoints are
+  set, so the slowdown is now under 2x.
+- **Socket `speed` fix on macOS and Linux.** Going from `speed max` back
+  to `speed 2.4` froze the emulation: the throttle target wasn't reset, so
+  it waited for real time to catch up with the cycles run at max speed.
 - **IDE Find Next crash fixed.** *Find Next* or *Find Prev* before any
   search crashed; it now opens the Find dialog.
 

@@ -1097,8 +1097,10 @@ void do_debug_stuff(void)
 {
 	int		i;
 
-	/* Call all debug monitor callback routines */
-	unlock_remote();
+	/* Call all debug monitor callback routines.  This runs before every
+	   instruction, so the remote lock stays held (unlocking and relocking
+	   a mutex each instruction slowed emulation about 3x); the socket
+	   thread gets it while the CPU is stopped, below, and at maintenance */
 	for (i = 0; i < 3; i++)
 	{
 		if (gpDebugMonitors[i] != NULL)
@@ -1107,6 +1109,7 @@ void do_debug_stuff(void)
 
 	if (gStopped)
 	{
+		unlock_remote();
 		if (gLastWasSingleStep)
 		{
 			for (i = 0; i < 3; i++)
@@ -1125,8 +1128,8 @@ void do_debug_stuff(void)
 		gOsDelay = 0;
 		gLastWasSingleStep = gSingleStep;
 		gSingleStep = 0;
+		lock_remote();
 	}
-	lock_remote();
 }
 
 /*
