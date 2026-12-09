@@ -14,13 +14,13 @@ and adds REX# support.
 
 The [releases page](https://github.com/webmany/VirtualT/releases) has a
 universal macOS build (Apple silicon and Intel, macOS 11 or later):
-`VirtualT-1.7-fork.3-macos-universal.zip`. It holds `virtualt`,
+`VirtualT-1.7-fork.4-macos-universal.zip`. It holds `virtualt`,
 `vt_client` and the `ROMs` folder. Unzip it and start VirtualT from that
 folder, since VirtualT keeps its ROM, RAM and flash files in the folder it
 is started from:
 
 ```bash
-cd VirtualT-1.7-fork.3-macos-universal
+cd VirtualT-1.7-fork.4-macos-universal
 ./virtualt
 ```
 
@@ -28,7 +28,7 @@ The binaries are ad-hoc signed, not notarized. If macOS blocks them after
 the download, clear the quarantine flag once:
 
 ```bash
-xattr -dr com.apple.quarantine VirtualT-1.7-fork.3-macos-universal
+xattr -dr com.apple.quarantine VirtualT-1.7-fork.4-macos-universal
 ```
 
 On Linux, build from source (below).
