@@ -587,7 +587,7 @@ void init_sound(void)
 
 	/* Start thread to handle Sound I/O and create an event for triggering */
 	gSoundEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
-	g_hEquThread = (HANDLE)_beginthreadex(0,0,EquProc,0,0,&dwThreadID);
+	g_hEquThread = (HANDLE)_beginthreadex(0,0,(unsigned (__stdcall *)(void *)) EquProc,0,0,(unsigned *) &dwThreadID);
 #else
 
     /* TODO:  Add Linux support */

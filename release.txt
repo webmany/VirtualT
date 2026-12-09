@@ -35,6 +35,9 @@ The full list, with details, is under "Changes in this fork" in README.md.
     emulation much less.  The socket speed command no longer freezes the
     emulation when going from max speed back to 2.4 MHz on macOS and Linux.
 
+9.  Windows builds again: "make WIN=64" and "make WIN=32" cross-compile with
+    MinGW-w64 on macOS or Linux.  Not yet tested on Windows.
+
 =====================
 v1.7 4/7/2014
 =====================

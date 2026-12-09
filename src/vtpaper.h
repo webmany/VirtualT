@@ -31,6 +31,9 @@
 #ifndef _FX80PAPER_H_
 #define _FX80PAPER_H_
 
+#ifdef WIN32
+#include <windows.h>
+#endif
 #include "printer.h"
 #include "vtobj.h"
 #include "autofile.h"

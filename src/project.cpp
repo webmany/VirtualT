@@ -46,7 +46,7 @@
 #include "project.h"
 #include "m100emu.h"
 
-#ifdef _WIN32
+#ifdef _MSC_VER
 extern "C"
 #endif
 extern char path[];

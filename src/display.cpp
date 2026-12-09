@@ -222,7 +222,7 @@ void switch_model(int model);
 void key_delay(void);
 int remote_load_from_host(const char *filename);
 
-#ifndef	WIN32
+#ifndef	min
 #define	min(a,b)	((a)<(b) ? (a):(b))
 #endif
 

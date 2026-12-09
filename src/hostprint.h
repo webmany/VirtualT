@@ -31,6 +31,9 @@
 #ifndef _HOSTPRINT_H_
 #define _HOSTPRINT_H_
 
+#ifdef WIN32
+#include <windows.h>
+#endif
 #include "printer.h"
 
 /*

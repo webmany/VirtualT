@@ -63,6 +63,10 @@ ser_params_t	sp;
 extern int   gModel;
 
 
+/* Bytes read / written through the serial port, for the activity lights */
+volatile unsigned int ser_read_count = 0;
+volatile unsigned int ser_write_count = 0;
+
 #ifdef WIN32
 
 void read_port_flags(ser_params_t *sp);
@@ -74,10 +78,6 @@ ser_tx_remaining:	Get # bytes remaining to transmit
 
 ===========================================================================
 */
-/* Bytes read / written through the serial port, for the activity lights */
-volatile unsigned int ser_read_count = 0;
-volatile unsigned int ser_write_count = 0;
-
 unsigned ser_tx_remaining ()
 {
 

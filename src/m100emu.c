@@ -157,7 +157,7 @@ void					periph_mon_update_lpt_log(void);
 
 
 #ifdef WIN32
-void CALLBACK ThrottleProc(UINT uID, UINT uMsg, DWORD dwUser, DWORD dw1, DWORD dw2)
+void CALLBACK ThrottleProc(UINT uID, UINT uMsg, DWORD_PTR dwUser, DWORD_PTR dw1, DWORD_PTR dw2)
 {
 	/* Update the cycles counter */
 	EnterCriticalSection(&gThrottleCritSect);

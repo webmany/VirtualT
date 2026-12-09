@@ -3,3 +3,9 @@ obj/
 .dep/
 /virtualt
 /vt_client
+obj-win32/
+obj-win64/
+.dep-win32/
+.dep-win64/
+/virtualt.exe
+/vt_client.exe

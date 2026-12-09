@@ -10,24 +10,55 @@
 # ===============================================
 .SILENT:
 
+# Windows: "make WIN=64" or "make WIN=32" cross-compiles virtualt.exe and
+# vt_client.exe with MinGW-w64 (brew install mingw-w64) against an FLTK 1.4
+# built with the same compiler, found at FLTKWIN (default ../fltk-win64 or
+# ../fltk-win32).  Objects go in obj-win64 / obj-win32.
+ifneq ($(WIN),)
+ifeq ($(WIN),64)
+WINTRIPLE	=	x86_64-w64-mingw32
+else ifeq ($(WIN),32)
+WINTRIPLE	=	i686-w64-mingw32
+else
+$(error WIN must be 32 or 64)
+endif
+CROSS_COMPILE	=	$(WINTRIPLE)-
+FLTKWIN		?=	$(abspath ../fltk-win$(WIN))
+FLTKCONFIG	=	$(FLTKWIN)/bin/fltk-config
+WINDRES		=	$(WINTRIPLE)-windres
+EXE		=	.exe
+else
 -include $(shell uname).mk
+endif
 
 # ====================================
 # Define base gcc compiler environment
 # ====================================
 SRCDIR		=	 src
+ifneq ($(WIN),)
+OBJDIR		=    obj-win$(WIN)
+DEPDIR		=    .dep-win$(WIN)
+else
 OBJDIR		=    obj
 DEPDIR		=    .dep
+endif
 
 # Optimize only if not debug mode
 ifeq ($(DEBUG),)
 OPTIMIZE	=	-O2
 endif
 
-CFLAGS		+=	 -I $(SRCDIR)/FLU $(OPTIMIZE) $(DEBUG) -fsigned-char
-CPPFLAGS	+=	 -I $(SRCDIR) $(OPTIMIZE) $(DEBUG)
-VIRTUALT	=	 virtualt
-CLIENT		=	 vt_client
+# On Windows, src/io.h would hide the system <io.h> if src were a -I path,
+# so the project folders are only searched for #include "..." there
+ifneq ($(WIN),)
+INCDIR		=	-iquote
+else
+INCDIR		=	-I
+endif
+CFLAGS		+=	 $(INCDIR) $(SRCDIR)/FLU $(OPTIMIZE) $(DEBUG) -fsigned-char
+CPPFLAGS	+=	 $(INCDIR) $(SRCDIR) $(OPTIMIZE) $(DEBUG)
+VIRTUALT	=	 virtualt$(EXE)
+CLIENT		=	 vt_client$(EXE)
 ifndef CC
   CC		=    $(CROSS_COMPILE)gcc
 else
@@ -39,7 +70,7 @@ endif
 # =============================
 # Find the FLTK libs
 # =============================
-FLTKCONFIG  =   $(shell which fltk-config)
+FLTKCONFIG  ?=  $(shell which fltk-config)
 ifneq ($(FLTKCONFIG),)
 FLTKLIB     =   $(shell $(FLTKCONFIG) --use-images --libs)
 CFLAGS      +=  $(shell $(FLTKCONFIG) --use-images --cflags)
@@ -57,7 +88,18 @@ endif
 # ================================
 # Define our linker flags and libs
 # ================================
-ifdef DARWIN
+ifneq ($(WIN),)
+# Static FLTK and a static C/C++ runtime, so the .exe needs no MinGW DLLs.
+# The -mwindows from fltk-config makes it a GUI program (no console window).
+CFLAGS		+=	-DWIN32 -D_WINDOWS -D_CRT_SECURE_NO_DEPRECATE
+CPPFLAGS	+=	-DWIN32 -D_WINDOWS -D_CRT_SECURE_NO_DEPRECATE -std=gnu++14
+FLTKLIB		=	$(shell $(FLTKCONFIG) --use-images --ldstaticflags)
+LDFLAGS		+=	-static -static-libgcc -static-libstdc++ -s
+LIBFILES	=	$(FLTKLIB) -lws2_32 -lwsock32 -lwinmm -lcomctl32 -lgdi32 -lole32 -luuid -lcomdlg32 -lshell32 -lstdc++ -lpthread
+RESOBJ		=	$(OBJDIR)/VirtualT_res.o
+# vt_client is a console program and needs only Winsock
+CLIENT_LIBS	=	-lws2_32 -lstdc++
+else ifdef DARWIN
 # macOS: FLTK draws with Cocoa; its --ldflags bring the frameworks and libs.
 # Build for every supported architecture (arm64, x86_64) that FLTK's library
 # has: a universal FLTK gives a universal VirtualT. ARCHS="..." overrides,
@@ -84,13 +126,20 @@ endif
 # Define all source files for VirtualT
 # ====================================
 VT_SOURCES	=   $(wildcard $(SRCDIR)/*.c) $(wildcard $(SRCDIR)/*.cpp)
+ifneq ($(WIN),)
+VT_EXCLUDES =   clientsocket.cpp vt_client_main.cpp
+else
 VT_EXCLUDES =   inet_pton.c clientsocket.cpp vt_client_main.cpp
+endif
 SOURCES		=   $(filter-out $(VT_EXCLUDES),$(patsubst $(SRCDIR)/%,%,$(VT_SOURCES)))
 
 # =================================
 # Define source files for vt_client
 # =================================
 CLIENT_SRC	=	clientsocket.cpp vt_client_main.cpp socket.cpp
+ifneq ($(WIN),)
+CLIENT_SRC	+=	inet_pton.c
+endif
 
 # =============================
 # Define the object files
@@ -100,7 +149,7 @@ OBJTMP2		=	$(OBJTMP:.cpp=.o)
 OBJECTS		=	$(patsubst %,$(OBJDIR)/%,$(OBJTMP2))
 
 # Objects for the vt_client
-CLIENT_OTMP	=	$(CLIENT_SRC:.cpp=.o)
+CLIENT_OTMP	=	$(patsubst %.c,%.o,$(CLIENT_SRC:.cpp=.o))
 CLIENT_OBJS	=	$(patsubst %,$(OBJDIR)/%,$(CLIENT_OTMP))
 
 # ==========================================
@@ -125,7 +174,7 @@ init:
 # ========================
 # Rule to build VirtualT
 # ========================
-$(VIRTUALT):	$(OBJECTS)
+$(VIRTUALT):	$(OBJECTS) $(RESOBJ)
 ifndef FLTKLIB
 	@echo "FLTKDIR environment variable must be set first!"
 	@echo "Or install the FLTK libraries"
@@ -139,7 +188,7 @@ else
 		fi; \
 	done
 	@echo "Linking" $(VIRTUALT)
-	$(CC) $(LDFLAGS) $(OBJECTS) $(LIBFILES) -o $@
+	$(CC) $(LDFLAGS) $(OBJECTS) $(RESOBJ) $(LIBFILES) -o $@
 endif
 
 # ========================
@@ -152,7 +201,7 @@ ifndef FLTKLIB
 	exit 1
 else
 	@echo "Linking" $(CLIENT)
-	$(CC) $(LDFLAGS) $(CLIENT_OBJS) $(LIBFILES) -o $@
+	$(CC) $(LDFLAGS) $(CLIENT_OBJS) $(or $(CLIENT_LIBS),$(LIBFILES)) -o $@
 endif
 
 # ============================================================
@@ -168,6 +217,11 @@ else
 	$(CC) $(CPPFLAGS) -c $< -o $@
 	@$(CC) -MM -MT $(OBJDIR)/$*.o $(filter-out -arch $(ARCHS),$(CPPFLAGS)) $(SRCDIR)/$*.cpp > $(DEPDIR)/$*.d
 endif
+
+# Windows resources (icon, version info)
+$(OBJDIR)/VirtualT_res.o: VirtualT.rc
+	@echo "Compiling" VirtualT.rc
+	$(WINDRES) -I $(SRCDIR) -I . $< -o $@
 
 # Now the rule for C files
 $(OBJDIR)/%.o: $(SRCDIR)/%.c
@@ -190,8 +244,7 @@ clean:
 	@echo "Objects..."
 	@-rm -rf $(OBJDIR) $(DEPDIR)
 	@echo "Executables..."
-	-rm -f virtualt 
-	-rm -rf vt_client
+	-rm -f $(VIRTUALT) $(CLIENT)
 
 # ================================================
 # Provide info for building FLTK
@@ -207,5 +260,7 @@ info:
 	@echo
 	@echo "  macOS:  brew install fltk"
 	@echo "  Linux:  install your distribution's FLTK 1.4 development package"
+	@echo "  Windows: make WIN=64 or make WIN=32 cross-compiles with MinGW-w64,"
+	@echo "           using an FLTK 1.4 built with it at FLTKWIN (see README.md)"
 	@echo
 

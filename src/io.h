@@ -28,8 +28,8 @@
  */
 
 
-#ifndef _IO_H_
-#define _IO_H_
+#ifndef VT_IO_H_
+#define VT_IO_H_
 
 #include "gen_defs.h"
 

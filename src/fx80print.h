@@ -31,6 +31,11 @@
 #ifndef _FX80PRINT_H_
 #define _FX80PRINT_H_
 
+#ifdef WIN32
+#include <windows.h>
+// winspool.h maps ResetPrinter to ResetPrinterA, which renames our method
+#undef ResetPrinter
+#endif
 #include "printer.h"
 
 #define	FX80_PAGE_WIDTH		8.0

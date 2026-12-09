@@ -101,7 +101,7 @@ char				gProjectTypes[][6] = {
 						".ba",
 						"" };
 
-#ifdef _WIN32
+#ifdef _MSC_VER
 extern "C"
 #endif
 extern char path[];

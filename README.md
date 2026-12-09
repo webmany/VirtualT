@@ -7,29 +7,37 @@ It was written by Ken Pettit; version 1.7 (2015) is the last upstream
 release, and this fork is version 1.8. The full manual is in [doc/](doc/) and the change history in
 [release.txt](release.txt).
 
-This fork keeps VirtualT building and running on current Linux and macOS
-and adds REX# support.
+This fork keeps VirtualT building and running on current Linux, macOS and
+Windows and adds REX# support.
 
-## Download (macOS)
+## Download
 
-The [releases page](https://github.com/webmany/VirtualT/releases) has a
-universal macOS build (Apple silicon and Intel, macOS 11 or later):
-`VirtualT-1.7-fork.4-macos-universal.zip`. It holds `virtualt`,
-`vt_client` and the `ROMs` folder. Unzip it and start VirtualT from that
-folder, since VirtualT keeps its ROM, RAM and flash files in the folder it
-is started from:
+The [releases page](https://github.com/webmany/VirtualT/releases) has:
+
+- `VirtualT-1.8-macos-universal.zip`: macOS 11 or later, Apple silicon
+  and Intel;
+- `VirtualT-1.8-windows-x64.zip` and `VirtualT-1.8-windows-x86.zip`:
+  64-bit and 32-bit Windows. These are new and have not yet been tested on
+  Windows; please report problems.
+
+Each holds `virtualt`, `vt_client` and the `ROMs` folder. Unzip it and
+start VirtualT from that folder, since VirtualT keeps its ROM, RAM and
+flash files in the folder it is started from:
 
 ```bash
-cd VirtualT-1.7-fork.4-macos-universal
+cd VirtualT-1.8-macos-universal
 ./virtualt
 ```
 
-The binaries are ad-hoc signed, not notarized. If macOS blocks them after
-the download, clear the quarantine flag once:
+The macOS binaries are ad-hoc signed, not notarized. If macOS blocks them
+after the download, clear the quarantine flag once:
 
 ```bash
-xattr -dr com.apple.quarantine VirtualT-1.7-fork.4-macos-universal
+xattr -dr com.apple.quarantine VirtualT-1.8-macos-universal
 ```
+
+The Windows programs aren't signed either, so Windows SmartScreen may warn
+on first start (More info, then Run anyway).
 
 On Linux, build from source (below).
 
@@ -122,6 +130,11 @@ On Linux, build from source (below).
 - **Socket `speed` fix on macOS and Linux.** Going from `speed max` back
   to `speed 2.4` froze the emulation: the throttle target wasn't reset, so
   it waited for real time to catch up with the cycles run at max speed.
+- **Windows builds with MinGW-w64.** `make WIN=64` and `make WIN=32`
+  cross-compile Windows programs on macOS or Linux (see below). Fixes for
+  current compilers: `src/io.h` shared its include guard with the system
+  `<io.h>`, FLTK 1.4 no longer brings in `<windows.h>`, and `winspool.h`
+  renamed the FX-80 printer's `ResetPrinter` method.
 - **IDE Find Next crash fixed.** *Find Next* or *Find Prev* before any
   search crashed; it now opens the Find dialog.
 
@@ -180,8 +193,42 @@ system libraries and runs on macOS 11 or later.
 Tested with Apple clang 17 and FLTK 1.4.5 on an Intel Mac with macOS 15
 (the arm64 half was built but not run).
 
-The Windows (Visual Studio) build files are from upstream and have not been
-tested in this fork.
+## Building for Windows (on macOS or Linux)
+
+`make WIN=64` and `make WIN=32` cross-compile 64-bit and 32-bit
+`virtualt.exe` and `vt_client.exe` with MinGW-w64. First build FLTK 1.4
+with the same compiler, using a CMake toolchain file such as this one for
+64-bit (for 32-bit, use `i686` in place of `x86_64`):
+
+```cmake
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_C_COMPILER x86_64-w64-mingw32-gcc)
+set(CMAKE_CXX_COMPILER x86_64-w64-mingw32-g++)
+set(CMAKE_RC_COMPILER x86_64-w64-mingw32-windres)
+```
+
+```bash
+brew install mingw-w64            # or your distribution's mingw-w64 package
+# in the FLTK 1.4 source folder
+cmake -B build-win64 -DCMAKE_TOOLCHAIN_FILE=mingw64.cmake -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX=$HOME/fltk-win64 \
+      -DFLTK_BUILD_TEST=OFF -DFLTK_BUILD_EXAMPLES=OFF -DFLTK_BUILD_FLUID=OFF \
+      -DFLTK_BUILD_FLTK_OPTIONS=OFF -DFLTK_BUILD_SHARED_LIBS=OFF -DFLTK_BUILD_GL=OFF \
+      -DFLTK_USE_SYSTEM_LIBJPEG=OFF -DFLTK_USE_SYSTEM_LIBPNG=OFF -DFLTK_USE_SYSTEM_ZLIB=OFF
+cmake --build build-win64 && cmake --install build-win64
+# in the VirtualT folder
+make WIN=64 FLTKWIN=$HOME/fltk-win64
+```
+
+`FLTKWIN` defaults to `../fltk-win64` (or `../fltk-win32`). Objects go in
+`obj-win64` and `obj-win32`, apart from the native build's `obj`. The
+programs link FLTK and the C/C++ runtime statically and need only DLLs
+that come with Windows, including the Universal C Runtime that Windows 10
+and 11 have built in.
+
+The Windows code paths are upstream's and these builds have not yet been
+run on Windows. The Visual Studio project (`VirtualT.vcproj`, Visual Studio
+2008) is also from upstream and is untested.
 
 ## Icon and app-menu launcher (Linux)
 
