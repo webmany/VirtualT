@@ -38,6 +38,7 @@
 #include		<FL/Fl.H>
 #include		<math.h>
 #include		<string.h>
+#include		<ctype.h>
 #include		<stdio.h>
 #include		<stdlib.h>
 #ifndef WIN32
@@ -415,6 +416,25 @@ int VTAssembler::MacroSubstitution(void)
 	char		ch_l, ch_r, quote_ch;
 	CMacro*		pMacro;
 	const char	*pStr, *pQstr;
+
+	// Don't substitute in #ifdef, #ifndef, #undef or #define lines: the name
+	// they test or define must stay a name, as in C
+	pStr = m_pInLine;
+	while (*pStr == ' ' || *pStr == '\t')
+		pStr++;
+	if (*pStr == '#')
+	{
+		pStr++;
+		while (*pStr == ' ' || *pStr == '\t')
+			pStr++;
+		char	word[8];
+		for (c = 0; c < 7 && isalpha((unsigned char) pStr[c]); c++)
+			word[c] = tolower((unsigned char) pStr[c]);
+		word[c] = '\0';
+		if (strcmp(word, "ifdef") == 0 || strcmp(word, "ifndef") == 0 ||
+			strcmp(word, "undef") == 0 || strcmp(word, "define") == 0)
+			return FALSE;
+	}
 
 	// Loop through all known macros and search for that name in the line
 	count = m_Defines.GetSize();
@@ -2095,8 +2115,8 @@ int VTAssembler::LookupMacro(MString& name, CMacro *&macro)
 	{
 		pMacro = (CMacro *) m_Defines[c];
 
-		// Check if this 
-		if (pMacro->m_Name == gMacro->m_Name)
+		// Check if this is the macro asked for
+		if (pMacro->m_Name == name)
 		{
 			// We found a match on the macro name
 			macro = pMacro;

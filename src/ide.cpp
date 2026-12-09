@@ -3616,6 +3616,18 @@ int VT_Ide::ParsePrjFile(const char *name)
 			if (value != 0)
 				m_ActivePrj->m_LinkScript = value;
 		}
+		else if (strcmp(sPtr, "PROFILE") == 0)
+		{
+			// "model:NAME=VALUE;NAME=VALUE"
+			char* pColon = (value != 0) ? strchr(value, ':') : 0;
+			if (pColon != 0)
+			{
+				*pColon = '\0';
+				int model = get_model_from_string(value);
+				if (model >= 0 && model < VT_PRJ_PROFILES)
+					m_ActivePrj->m_Profiles[model] = pColon + 1;
+			}
+		}
 	}
 
 	// Set the RootPath
@@ -4270,8 +4282,8 @@ void VT_Ide::AssembleSourcesInGroup(VTAssembler& assembler, VT_IdeGroup* pGroup,
         assembler.ResetContent();
         assembler.SetRootPath(m_ActivePrj->m_RootPath);
         assembler.SetAsmOptions(m_ActivePrj->m_AsmOptions);
-        assembler.SetIncludeDirs(m_ActivePrj->m_IncludePath);
-        assembler.SetDefines(m_ActivePrj->m_Defines);
+        assembler.SetIncludeDirs(m_ActivePrj->Expand(m_ActivePrj->m_IncludePath));
+        assembler.SetDefines(m_ActivePrj->BuildDefines());
         assembler.SetProjectType(m_ActivePrj->m_ProjectType);
         assembler.SetStdoutFunction(this, ideStdoutProc);
 
@@ -4407,21 +4419,21 @@ void VT_Ide::BuildProject(void)
 		// Setup the linker
 		linker->SetRootPath(m_ActivePrj->m_RootPath);
 		linker->SetLinkOptions(m_ActivePrj->m_LinkOptions);
-		linker->SetObjDirs(m_ActivePrj->m_LinkPath);
+		linker->SetObjDirs(m_ActivePrj->Expand(m_ActivePrj->m_LinkPath));
 		linker->SetProjectType(m_ActivePrj->m_ProjectType);
-		linker->SetOutputFile(m_ActivePrj->m_OutputName);
+		linker->SetOutputFile(m_ActivePrj->Expand(m_ActivePrj->m_OutputName));
 		linker->SetTargetModel(m_ActivePrj->m_TargetModel);
-        linker->SetDefines(m_ActivePrj->m_Defines);
+        linker->SetDefines(m_ActivePrj->BuildDefines());
 		if (linkerScriptFound)
 			linker->SetLinkerScript(linkerScript);
 		else
-			linker->SetLinkerScript(m_ActivePrj->m_LinkScript);
-		linkerFiles = linkerFiles + (char *) "," + m_ActivePrj->m_LinkLibs;
+			linker->SetLinkerScript(m_ActivePrj->Expand(m_ActivePrj->m_LinkScript));
+		linkerFiles = linkerFiles + (char *) "," + m_ActivePrj->Expand(m_ActivePrj->m_LinkLibs);
 		linker->SetObjFiles(linkerFiles);
 		linker->SetStdoutFunction(this, ideStdoutProc);
 		if (m_ActivePrj->m_CreateLoader)
 		{
-			linker->SetLoaderFilename(m_ActivePrj->m_LoaderFilename);
+			linker->SetLoaderFilename(m_ActivePrj->Expand(m_ActivePrj->m_LoaderFilename));
 		}
 		
 		// Now finally perform the link operation
@@ -4464,7 +4476,7 @@ void VT_Ide::BuildProject(void)
 
 							// Load file from host to emulation
 							MString coPath = m_ActivePrj->m_RootPath + (char *) "/" + 
-								m_ActivePrj->m_OutputName;
+								m_ActivePrj->Expand(m_ActivePrj->m_OutputName);
 							cb_LoadFromHost(NULL, (void *) (const char *) coPath);
 						}
 						break;
@@ -4513,6 +4525,7 @@ void VT_Ide::ShowProjectSettings(void)
 	
 	while (pProj->visible())
 		Fl::wait();
+	delete pProj;
 
 }
 

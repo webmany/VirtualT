@@ -11,11 +11,6 @@ in no specfic order.
 
 - Add interface to IDE to set and display variables in debug mode.
 
-- Modifiy IDE / Project settings window so it is resizable and uses a list on the 
-  left with control window panes on the right.
-
-- Add IDE Project Profiles to allow setting environment variables for M100, T200, etc.
-
 - Update TDock VGA so that it pulls in the M100 ROM and doesn't depen on the M100
   ROM being active.
 

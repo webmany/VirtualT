@@ -77,6 +77,21 @@ On Linux, build from source (below).
   *Files in Project* (Match case and Match whole word apply). Matching
   lines are listed in the Build pane; double-click one to open the file
   at that line. Find works with only a project open.
+- **Project Settings window reworked.** A list of sections (General,
+  Assembler, Linker, Profiles) on the left and the selected section on the
+  right; the window can be resized and its fields grow with it.
+- **Project profiles.** Each target model (M100, M102, T200, PC-8201,
+  KC85) has its own list of variables, one `NAME=VALUE` per line, on the
+  Profiles page. A build for that model adds them to the assembler and
+  linker defines, and `$(NAME)` can be used in the include, object,
+  linker script, output and loader name fields, along with `$(MODEL)`,
+  `$(PROJECT)` and environment variables. Profiles are saved in the
+  `.prj` file as `PROFILE=model:NAME=VALUE;...` lines; older VirtualT
+  versions ignore them.
+- **Assembler fixes:** `#ifdef` and `#ifndef` tested the last macro
+  defined instead of the name given, and a define with a value from the
+  project (such as `NAME=1`) was expanded inside `#ifdef NAME`, which
+  then failed with "Unexpected '1'".
 - **Serial activity lights.** The status bar has two lights beside the
   key box: red while the emulated machine reads from the serial port,
   green while it writes. They work with a host port and with the built-in

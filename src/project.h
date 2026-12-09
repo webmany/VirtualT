@@ -40,6 +40,9 @@
 #include <FL/Fl_File_Input.H>
 #include <FL/Fl_Select_Browser.H>
 #include <FL/Fl_Tabs.H>
+#include <FL/Fl_Hold_Browser.H>
+#include <FL/Fl_Choice.H>
+#include <FL/Fl_Multiline_Input.H>
 
 #include "MString.h"
 #include "vtobj.h"
@@ -51,6 +54,9 @@ void cb_NewProject (Fl_Widget* w, void*);
 #define		VT_PROJ_TYPE_ROM		2
 #define		VT_PROJ_TYPE_LIB		3
 #define		VT_PROJ_TYPE_BA			4
+
+// Project profiles: one set of variables for each target model
+#define		VT_PRJ_PROFILES			8		/* indexed by MODEL_xxx */
 
 class VT_Project
 {
@@ -91,6 +97,11 @@ public:
 	int				TestIfFileInProject(MString& filename);
 	int				TestIfFileInGroup(VT_IdeGroup* pGroup, MString& filename);
 
+	// Profiles: variables for the target model, "NAME=VALUE;NAME=VALUE"
+	MString			ProfileVars(void) const;
+	MString			Expand(const MString& str) const;
+	MString			BuildDefines(void) const;
+
     MString         m_Name;				// Project name
     MString         m_RootPath;
     MString         m_IncludePath;
@@ -111,6 +122,7 @@ public:
 	int				m_CreateLoader;		// Create BASIC loader for .CO program?
     int             m_CustomRomSize;	// Set TRUE to select custom ROM size
 	MString			m_LoaderFilename;	// BASIC loader filename
+	MString			m_Profiles[VT_PRJ_PROFILES];	// Variables for each model
 }; 
 class VT_NewProject 
 {
@@ -184,12 +196,25 @@ public:
 
 	void				ProjTypeChanged(void);
 	void				EnableUpdateHIMEM(int enable);
+	void				ShowPage(int page);
+	void				ProfileChanged(void);
+	void				TargetChanged(void);
+	void				SaveProfiles(void);
 
 protected:
 	Fl_Double_Window*	m_pWnd;
 
-	// Define a tabs object
-	Fl_Tabs*			m_pTabs;
+	// Section list on the left and one page per section on the right
+	Fl_Hold_Browser*	m_pPages;
+	Fl_Group*			m_pPage[4];
+
+	// Profiles page
+	Fl_Choice*			m_pProfile;
+	Fl_Multiline_Input*	m_pProfileVars;
+	int					m_ProfileModel;			// model shown in m_pProfileVars
+
+public:
+	MString				m_Profiles[VT_PRJ_PROFILES];	// edited copies
 
 	// Define General tab items
 	Fl_Select_Browser*	m_pProjType;

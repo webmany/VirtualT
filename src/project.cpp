@@ -37,6 +37,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
+#include <string>
 
 #include "FLU/Flu_File_Chooser.h"
 
@@ -401,6 +402,11 @@ void cb_settings_ok(Fl_Widget* w, void*)
 	pProject->m_OutputName = pProj->getOutputName();
     pProject->CustomRomSize(pProj->getCustomRomSize(), pProj->getRomBytes());
 
+	// Update the profiles
+	pProj->SaveProfiles();
+	for (int c = 0; c < VT_PRJ_PROFILES; c++)
+		pProject->m_Profiles[c] = pProj->m_Profiles[c];
+
 	// Hide the window to end the session
 	pProj->m_pProject->m_Dirty = 1;
 	pProj->hide();
@@ -417,29 +423,120 @@ void cb_AutoLoad(Fl_Widget* w, void*)
 	pProj->EnableUpdateHIMEM(pProj->getAutoLoad());
 }
 
+/*
+==============================================================================
+Project profiles: the models that have a profile, in the order shown.
+==============================================================================
+*/
+static const struct { int model; const char* name; } gProfileModels[] = {
+	{ MODEL_M100,	"Model 100" },
+	{ MODEL_M102,	"Model 102" },
+	{ MODEL_T200,	"Model 200" },
+	{ MODEL_PC8201,	"PC-8201" },
+	{ MODEL_KC85,	"KC85" },
+};
+#define PROFILE_MODEL_COUNT	(int) (sizeof(gProfileModels) / sizeof(gProfileModels[0]))
+
+static int gLastSettingsPage = 0;
+
+static void cb_settings_page(Fl_Widget* w, void* pOpaque)
+{
+	Fl_Hold_Browser* pBrowser = (Fl_Hold_Browser*) w;
+	if (pBrowser->value() > 0)
+		((VT_ProjectSettings*) pOpaque)->ShowPage(pBrowser->value() - 1);
+}
+
+static void cb_settings_profile(Fl_Widget* w, void* pOpaque)
+{
+	((VT_ProjectSettings*) pOpaque)->ProfileChanged();
+}
+
+static void cb_settings_target(Fl_Widget* w, void* pOpaque)
+{
+	((VT_ProjectSettings*) pOpaque)->TargetChanged();
+}
+
+/* Profile text in the dialog is one NAME=VALUE per line; in the project it
+   is stored like the Defines field, "NAME=VALUE;NAME=VALUE" */
+static MString profile_to_lines(const MString& vars)
+{
+	MString lines = vars;
+	lines.Replace(';', '\n');
+	return lines;
+}
+
+static MString profile_from_lines(const char* pText)
+{
+	std::string	out, line;
+	const char*	p = pText;
+
+	while (1)
+	{
+		if (*p == '\n' || *p == '\r' || *p == '\0')
+		{
+			// Trim the line and drop blank ones
+			size_t first = line.find_first_not_of(" \t");
+			size_t last = line.find_last_not_of(" \t");
+			if (first != std::string::npos)
+			{
+				if (!out.empty())
+					out += ";";
+				out += line.substr(first, last - first + 1);
+			}
+			line.clear();
+			if (*p == '\0')
+				break;
+		}
+		else
+			line += *p;
+		p++;
+	}
+	return MString(out.c_str());
+}
+
 VT_ProjectSettings::VT_ProjectSettings(VT_Project *pProj)
 {
 	Fl_Box*				o;
 	Fl_Group*			g;
+	int					c;
 
 	// Set flag indicating project parameters not valid yet.
 	m_makeProj = FALSE;
 	m_pProject = pProj;
+	for (c = 0; c < VT_PRJ_PROFILES; c++)
+		m_Profiles[c] = pProj->m_Profiles[c];
 
-	// Create new window
-	m_pWnd = new Fl_Double_Window(100, 150, 380,380, "Project Settings");
+	// Window layout: a list of sections on the left, the selected section's
+	// page on the right and the buttons along the bottom.  The window can be
+	// resized; the pages and their edit fields grow with it.
+	const int W = 600, H = 440;
+	const int PX = 150, PY = 10, PW = W - PX - 10, PH = H - 60;
+	const int IW = PW - 30;					/* width of the edit fields */
+#define X(x)	(PX + (x) - 10)
+#define Y(y)	((y) - 5)
 
-	m_pTabs = new Fl_Tabs(10, 10, 360, 320);
-	
-	// Create the General tab
-	g = new Fl_Group(10, 30, 380, 340, "General");
+	m_pWnd = new Fl_Double_Window(100, 150, W, H, "Project Settings");
+
+	m_pPages = new Fl_Hold_Browser(10, PY, PX - 20, PH);
+	m_pPages->add("General");
+	m_pPages->add("Assembler");
+	m_pPages->add("Linker");
+	m_pPages->add("Profiles");
+	m_pPages->callback(cb_settings_page, this);
+	m_pPages->when(FL_WHEN_CHANGED);
+
+	// ===== General page =====
+	g = m_pPage[0] = new Fl_Group(PX, PY, PW, PH, "General");
+	g->box(FL_ENGRAVED_BOX);
+	g->labelfont(FL_HELVETICA_BOLD);
+	g->align(FL_ALIGN_TOP_LEFT | FL_ALIGN_INSIDE);
 
 	// Text for the project type
-	o = new Fl_Box(20, 50, 100, 20, "Project Type");
+	o = new Fl_Box(X(20), Y(50), 100, 20, "Project Type");
 	o->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
 	// Create a browser
-	m_pProjType = new Fl_Select_Browser(24, 75, 150, 100);
+	m_pProjType = new Fl_Select_Browser(X(24), Y(75), 150, 100);
 	m_pProjType->add("Assembly .CO");
 	m_pProjType->add("Assembly .obj");
 	m_pProjType->add("Assembly ROM");
@@ -449,141 +546,259 @@ VT_ProjectSettings::VT_ProjectSettings(VT_Project *pProj)
 	m_pProjType->value(m_pProject->m_ProjectType+1);
 
 	// Text for target device
-	o = new Fl_Box(180, 50, 100, 20, "Target Model");
+	o = new Fl_Box(X(200), Y(50), 100, 20, "Target Model");
 	o->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
 	// Create radio buttons for each model
-	m_pM100 = new Fl_Round_Button(210, 75, 100, 20, "Model 100");
+	m_pM100 = new Fl_Round_Button(X(210), Y(75), 150, 20, "Model 100");
 	m_pM100->type(FL_RADIO_BUTTON);
 	if (m_pProject->m_TargetModel == MODEL_M100)
 		m_pM100->value(1);
-	m_pM102 = new Fl_Round_Button(210, 100, 100, 20, "Model 102");
+	m_pM102 = new Fl_Round_Button(X(210), Y(100), 150, 20, "Model 102");
 	m_pM102->type(FL_RADIO_BUTTON);
 	if (m_pProject->m_TargetModel == MODEL_M102)
 		m_pM102->value(1);
-	m_pT200 = new Fl_Round_Button(210, 125, 100, 20, "Model 200");
+	m_pT200 = new Fl_Round_Button(X(210), Y(125), 150, 20, "Model 200");
 	m_pT200->type(FL_RADIO_BUTTON);
 	if (m_pProject->m_TargetModel == MODEL_T200)
 		m_pT200->value(1);
-	m_pPC8201 = new Fl_Round_Button(210, 150, 150, 20, "Model PC-8201");
+	m_pPC8201 = new Fl_Round_Button(X(210), Y(150), 150, 20, "Model PC-8201");
 	m_pPC8201->type(FL_RADIO_BUTTON);
 	if (m_pProject->m_TargetModel == MODEL_PC8201)
 		m_pPC8201->value(1);
-	m_pKC85 = new Fl_Round_Button(210, 175, 100, 20, "Model KC85");
+	m_pKC85 = new Fl_Round_Button(X(210), Y(175), 150, 20, "Model KC85");
 	m_pKC85->type(FL_RADIO_BUTTON);
 	if (m_pProject->m_TargetModel == MODEL_KC85)
 		m_pKC85->value(1);
-
+	m_pM100->callback(cb_settings_target, this);
+	m_pM102->callback(cb_settings_target, this);
+	m_pT200->callback(cb_settings_target, this);
+	m_pPC8201->callback(cb_settings_target, this);
+	m_pKC85->callback(cb_settings_target, this);
 
 	// Create checkbox for AutoLoad
-	m_pAutoLoad  = new Fl_Check_Button(24, 200, 250, 20, "Load to Emulation after assembly");
+	m_pAutoLoad  = new Fl_Check_Button(X(24), Y(205), 250, 20, "Load to Emulation after assembly");
 	m_pAutoLoad->value(m_pProject->m_AutoLoad);
 	m_pAutoLoad->callback(cb_AutoLoad);
 	m_pAutoLoad->user_data(this);
 
-	m_pUpdateHIMEM = new Fl_Check_Button(44, 230, 250, 20, "Update HIMEM automatically");
+	m_pUpdateHIMEM = new Fl_Check_Button(X(44), Y(230), 250, 20, "Update HIMEM automatically");
 	m_pUpdateHIMEM->value(m_pProject->m_UpdateHIMEM);
 	if (m_pProject->m_AutoLoad == 0)
 		EnableUpdateHIMEM(FALSE);
 
 	// Create checkbox for Create BASIC loader
-	m_pCreateLoader = new Fl_Check_Button(24, 260, 250, 20, "Create BASIC loader");
+	m_pCreateLoader = new Fl_Check_Button(X(24), Y(260), 250, 20, "Create BASIC loader");
 	m_pCreateLoader->value(m_pProject->m_CreateLoader);
 
 	// Create edit field for loader filename
-	o = new Fl_Box(44, 280, 200, 20, "BASIC Loader Filename");
+	o = new Fl_Box(X(44), Y(280), 200, 20, "BASIC Loader Filename");
 	o->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	m_pLoaderFilename = new Fl_Input(44, 300, 300, 20, "");
+	m_pLoaderFilename = new Fl_Input(X(44), Y(300), IW - 24, 20, "");
 	m_pLoaderFilename->value((const char *) m_pProject->m_LoaderFilename);
+
+	// Below everything: grows with the window, so the fields widen
+	o = new Fl_Box(X(130), Y(330), PW - 130, PY + PH - Y(330) - 5);
+	g->resizable(o);
 	g->end();
 
-	// Create an Assembler tab
-	g = new Fl_Group(10, 30, 380, 340, "Assembler");
+	// ===== Assembler page =====
+	g = m_pPage[1] = new Fl_Group(PX, PY, PW, PH, "Assembler");
+	g->box(FL_ENGRAVED_BOX);
+	g->labelfont(FL_HELVETICA_BOLD);
+	g->align(FL_ALIGN_TOP_LEFT | FL_ALIGN_INSIDE);
 
 	// Create checkboxes
-	m_pAsmDebugInfo = new Fl_Check_Button(20, 50, 165, 20, "Generate Debug Info");
+	m_pAsmDebugInfo = new Fl_Check_Button(X(20), Y(50), 165, 20, "Generate Debug Info");
 	m_pAsmDebugInfo->value(m_pProject->AsmDebugInfo());
-	m_pList = new Fl_Check_Button(20, 75, 170, 20, "Generate List Files");
+	m_pList = new Fl_Check_Button(X(20), Y(75), 170, 20, "Generate List Files");
 	m_pList->value(m_pProject->AsmListing());
-	m_pBrowseInfo = new Fl_Check_Button(190, 50, 165, 20, "Generate Browse Info");
+	m_pBrowseInfo = new Fl_Check_Button(X(210), Y(50), 165, 20, "Generate Browse Info");
 	m_pBrowseInfo->value(m_pProject->BrowseInfo());
-	m_pAutoExtern = new Fl_Check_Button(190, 75, 165, 20, "Automatic Externs");
+	m_pAutoExtern = new Fl_Check_Button(X(210), Y(75), 165, 20, "Automatic Externs");
 	m_pAutoExtern->value(m_pProject->AutoExtern());
 
 	// Create edit field for Include Directories
-	o = new Fl_Box(20, 110, 100, 20, "Additional Include Directories");
+	o = new Fl_Box(X(20), Y(110), 100, 20, "Additional Include Directories");
 	o->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	m_pIncludeDirs = new Fl_Input(20, 130, 320, 20, "");
+	m_pIncludeDirs = new Fl_Input(X(20), Y(130), IW, 20, "");
 	m_pIncludeDirs->value((const char *) m_pProject->m_IncludePath);
 
 	// Create edit field for Additional Defines
-	o = new Fl_Box(20, 170, 100, 20, "Additional Assembler Defines");
+	o = new Fl_Box(X(20), Y(170), 100, 20, "Additional Assembler Defines");
 	o->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	m_pDefines = new Fl_Input(20, 190, 320, 20, "");
+	m_pDefines = new Fl_Input(X(20), Y(190), IW, 20, "");
 	m_pDefines->value((const char *) m_pProject->m_Defines);
 
-	// End the Assembler tab
+	o = new Fl_Box(X(20), Y(215), IW, 40,
+		"The target's profile variables are added to these defines.");
+	o->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_TOP | FL_ALIGN_WRAP);
+	o->labelsize(12);
+
+	o = new Fl_Box(X(130), Y(330), PW - 130, PY + PH - Y(330) - 5);
+	g->resizable(o);
 	g->end();
 
-	// Create a Linker tab
-	g = new Fl_Group(10, 30, 380, 340, "Linker");
+	// ===== Linker page =====
+	g = m_pPage[2] = new Fl_Group(PX, PY, PW, PH, "Linker");
+	g->box(FL_ENGRAVED_BOX);
+	g->labelfont(FL_HELVETICA_BOLD);
+	g->align(FL_ALIGN_TOP_LEFT | FL_ALIGN_INSIDE);
 
 	// Create checkboxes
-	m_pLinkDebugInfo = new Fl_Check_Button(20, 50, 165, 20, "Generate Debug Info");
+	m_pLinkDebugInfo = new Fl_Check_Button(X(20), Y(50), 165, 20, "Generate Debug Info");
 	m_pLinkDebugInfo->value(m_pProject->LinkDebugInfo());
-	m_pMapFile = new Fl_Check_Button(20, 75, 170, 20, "Generate Map File");
+	m_pMapFile = new Fl_Check_Button(X(20), Y(75), 170, 20, "Generate Map File");
 	m_pMapFile->value(m_pProject->MapFile());
-	m_pFlash = new Fl_Check_Button(200, 50, 165, 20, "FLASH (0xFF fill)");
+	m_pFlash = new Fl_Check_Button(X(210), Y(50), 165, 20, "FLASH (0xFF fill)");
 	m_pFlash->value(m_pProject->Flash());
 
 	// Add edit fields for Code and Data segment addresses
-	o = new Fl_Box(20, 95, 100, 20, "Linker Script");
+	o = new Fl_Box(X(20), Y(100), 100, 20, "Linker Script");
 	o->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	m_pLinkScript = new Fl_Input(20, 115, 320, 20, "");
+	m_pLinkScript = new Fl_Input(X(20), Y(120), IW, 20, "");
 	m_pLinkScript->value((const char *) m_pProject->m_LinkScript);
 
 	// Create Edit field for Output Name
-	o = new Fl_Box(20, 135, 100, 20, "Output Name");
+	o = new Fl_Box(X(20), Y(145), 100, 20, "Output Name");
 	o->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	m_pOutputName = new Fl_Input(20, 155, 320, 20, "");
+	m_pOutputName = new Fl_Input(X(20), Y(165), IW, 20, "");
 	if (m_pProject->m_OutputName.IsEmpty())
 		m_pProject->m_OutputName = m_pProject->m_Name;
 	m_pOutputName->value(m_pProject->m_OutputName);
 
 	// Create Edit field for Link libs
-	o = new Fl_Box(20, 180, 100, 20, "Additional Link Objects");
+	o = new Fl_Box(X(20), Y(190), 100, 20, "Additional Link Objects");
 	o->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	m_pLinkObjs = new Fl_Input(20, 200, 320, 20, "");
+	m_pLinkObjs = new Fl_Input(X(20), Y(210), IW, 20, "");
 	m_pLinkObjs->value(m_pProject->m_LinkLibs);
 
 	// Create Edit field for Link Dirs
-	o = new Fl_Box(20, 220, 100, 20, "Additional Object Directories");
+	o = new Fl_Box(X(20), Y(235), 100, 20, "Additional Object Directories");
 	o->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-	m_pObjPath = new Fl_Input(20, 240, 320, 20, "");
+	m_pObjPath = new Fl_Input(X(20), Y(255), IW, 20, "");
 	m_pObjPath->value(m_pProject->m_LinkPath);
 
-	// Create Edit field for Link Dirs
-	m_pCustomRomSize = new Fl_Check_Button(20, 265, 100, 20, "Custom OptROM Size");
+	// Create Edit field for the custom ROM size
+	m_pCustomRomSize = new Fl_Check_Button(X(20), Y(285), 200, 20, "Custom OptROM Size");
 	m_pCustomRomSize->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-    m_pCustomRomSize->value(m_pProject->CustomRomSize());
-	m_pRomBytes = new Fl_Input(20, 285, 320, 20, "");
+	m_pCustomRomSize->value(m_pProject->CustomRomSize());
+	m_pRomBytes = new Fl_Input(X(20), Y(305), IW, 20, "");
 	m_pRomBytes->value(m_pProject->m_RomBytes);
 
-	// End the Linker tab
+	o = new Fl_Box(X(130), Y(335), PW - 130, PY + PH - Y(335) - 5);
+	g->resizable(o);
 	g->end();
 
-	m_pTabs->end();	
+	// ===== Profiles page =====
+	g = m_pPage[3] = new Fl_Group(PX, PY, PW, PH, "Profiles");
+	g->box(FL_ENGRAVED_BOX);
+	g->labelfont(FL_HELVETICA_BOLD);
+	g->align(FL_ALIGN_TOP_LEFT | FL_ALIGN_INSIDE);
 
-    // OK button
-	{ 
-		Fl_Button* o = new Fl_Button(200, 342, 60, 30, "Cancel");
-		o->callback((Fl_Callback*)cb_settings_cancel);
-		o->user_data(this);
+	m_pProfile = new Fl_Choice(X(100), Y(45), 160, 25, "Profile for:");
+	for (c = 0; c < PROFILE_MODEL_COUNT; c++)
+		m_pProfile->add(gProfileModels[c].name);
+	m_pProfile->callback(cb_settings_profile, this);
+
+	o = new Fl_Box(X(20), Y(75), IW, 75,
+		"Variables for this target model, one NAME=VALUE per line.  When the "
+		"project is built for this model, each becomes an assembler and linker "
+		"define, and $(NAME) can be used in the path, file and name fields.  "
+		"$(MODEL), $(PROJECT) and environment variables work there too.");
+	o->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_TOP | FL_ALIGN_WRAP);
+	o->labelsize(12);
+
+	m_pProfileVars = new Fl_Multiline_Input(X(20), Y(155), IW, PY + PH - Y(155) - 15);
+	m_pProfileVars->textfont(FL_COURIER);
+	g->resizable(m_pProfileVars);
+	g->end();
+
+	// Show the target model's profile to begin with
+	m_ProfileModel = -1;
+	for (c = 0; c < PROFILE_MODEL_COUNT; c++)
+		if (gProfileModels[c].model == m_pProject->m_TargetModel)
+			m_pProfile->value(c);
+	if (m_pProfile->value() < 0)
+		m_pProfile->value(0);
+	ProfileChanged();
+
+	// ===== Buttons along the bottom, kept at the right =====
+	g = new Fl_Group(0, H - 45, W, 45);
+	o = new Fl_Box(0, H - 45, W - 160, 45);
+	g->resizable(o);
+	{
+		Fl_Button* b = new Fl_Button(W - 150, H - 40, 65, 30, "Cancel");
+		b->callback((Fl_Callback*)cb_settings_cancel);
+		b->user_data(this);
 	}
-    { 
-		Fl_Return_Button* o = new Fl_Return_Button(280, 342, 60, 30, "OK");
-		o->callback((Fl_Callback*)cb_settings_ok);
-		o->user_data(this);
+	{
+		Fl_Return_Button* b = new Fl_Return_Button(W - 75, H - 40, 65, 30, "OK");
+		b->callback((Fl_Callback*)cb_settings_ok);
+		b->user_data(this);
+	}
+	g->end();
+#undef X
+#undef Y
+
+	m_pWnd->end();
+	m_pWnd->resizable(m_pPage[0]);
+	m_pWnd->size_range(480, 400);
+
+	ShowPage(gLastSettingsPage);
+}
+
+VT_ProjectSettings::~VT_ProjectSettings()
+{
+	delete m_pWnd;
+}
+
+/* Show one section's page and select it in the list */
+void VT_ProjectSettings::ShowPage(int page)
+{
+	if (page < 0 || page > 3)
+		page = 0;
+	for (int c = 0; c < 4; c++)
+	{
+		if (c == page)
+			m_pPage[c]->show();
+		else
+			m_pPage[c]->hide();
+	}
+	m_pPages->value(page + 1);
+	gLastSettingsPage = page;
+}
+
+/* A different profile was picked: keep the edits to the one shown */
+void VT_ProjectSettings::ProfileChanged(void)
+{
+	SaveProfiles();
+	int idx = m_pProfile->value();
+	if (idx < 0 || idx >= PROFILE_MODEL_COUNT)
+		return;
+	m_ProfileModel = gProfileModels[idx].model;
+	m_pProfileVars->value((const char *) profile_to_lines(m_Profiles[m_ProfileModel]));
+}
+
+/* Store the profile being edited back into the dialog's copy */
+void VT_ProjectSettings::SaveProfiles(void)
+{
+	if (m_ProfileModel >= 0 && m_ProfileModel < VT_PRJ_PROFILES)
+		m_Profiles[m_ProfileModel] = profile_from_lines(m_pProfileVars->value());
+}
+
+/* The target model changed: show its profile */
+void VT_ProjectSettings::TargetChanged(void)
+{
+	int model = getTargetModel();
+	for (int c = 0; c < PROFILE_MODEL_COUNT; c++)
+	{
+		if (gProfileModels[c].model == model)
+		{
+			m_pProfile->value(c);
+			ProfileChanged();
+			break;
+		}
 	}
 }
 
@@ -1032,6 +1247,104 @@ int VT_Project::CustomRomSize(void)
 Saves the project to the project file.
 ========================================================================
 */
+/*
+========================================================================
+Profiles: the variables of the target model's profile.
+========================================================================
+*/
+MString VT_Project::ProfileVars(void) const
+{
+	if (m_TargetModel < 0 || m_TargetModel >= VT_PRJ_PROFILES)
+		return MString("");
+	return m_Profiles[m_TargetModel];
+}
+
+/*
+========================================================================
+Replace each $(NAME) in str: first from the target's profile, then
+$(MODEL) and $(PROJECT), then the environment.  Unknown names become
+empty.
+========================================================================
+*/
+MString VT_Project::Expand(const MString& str) const
+{
+	std::string		in = (const char *) str, out, vars = (const char *) ProfileVars();
+	size_t			pos = 0, start, end;
+
+	while ((start = in.find("$(", pos)) != std::string::npos &&
+		(end = in.find(')', start + 2)) != std::string::npos)
+	{
+		std::string	name = in.substr(start + 2, end - start - 2);
+		std::string	value;
+		int			found = FALSE;
+
+		out += in.substr(pos, start - pos);
+
+		// Look for NAME=VALUE in the profile
+		size_t p = 0;
+		while (p <= vars.size())
+		{
+			size_t semi = vars.find(';', p);
+			if (semi == std::string::npos)
+				semi = vars.size();
+			std::string def = vars.substr(p, semi - p);
+			size_t eq = def.find('=');
+			std::string defName = def.substr(0, eq);
+			if (defName == name)
+			{
+				value = (eq == std::string::npos) ? "" : def.substr(eq + 1);
+				found = TRUE;
+				break;
+			}
+			p = semi + 1;
+		}
+
+		if (!found && name == "MODEL")
+		{
+			char model[16] = "";
+			get_model_string(model, m_TargetModel);
+			value = model;
+			found = TRUE;
+		}
+		if (!found && name == "PROJECT")
+		{
+			value = (const char *) m_Name;
+			found = TRUE;
+		}
+		if (!found && !name.empty())
+		{
+			const char* pEnv = getenv(name.c_str());
+			if (pEnv != NULL)
+				value = pEnv;
+		}
+
+		out += value;
+		pos = end + 1;
+	}
+	out += in.substr(pos);
+	return MString(out.c_str());
+}
+
+/*
+========================================================================
+The defines for a build: the project's defines followed by the
+target profile's variables.
+========================================================================
+*/
+MString VT_Project::BuildDefines(void) const
+{
+	MString		defines = Expand(m_Defines);
+	MString		vars = ProfileVars();
+
+	if (!vars.IsEmpty())
+	{
+		if (!defines.IsEmpty())
+			defines = defines + (char *) ";";
+		defines = defines + vars;
+	}
+	return defines;
+}
+
 void VT_Project::SaveProject(void)
 {
 	FILE*			fd;
@@ -1069,6 +1382,17 @@ void VT_Project::SaveProject(void)
 	fprintf(fd, "UPDATEHIMEM=%d\n", m_UpdateHIMEM);
 	fprintf(fd, "CREATELOADER=%d\n", m_CreateLoader);
 	fprintf(fd, "LOADERFILENAME=%s\n", (const char *) m_LoaderFilename);
+
+	// Write the profiles that have variables, "PROFILE=model:NAME=VALUE;..."
+	for (c = 0; c < VT_PRJ_PROFILES; c++)
+	{
+		if (m_Profiles[c].IsEmpty())
+			continue;
+		model[0] = '\0';
+		get_model_string(model, c);
+		if (model[0] != '\0')
+			fprintf(fd, "PROFILE=%s:%s\n", model, (const char *) m_Profiles[c]);
+	}
 	fprintf(fd, "\n");
 
 	// Write group information to the file
