@@ -110,6 +110,10 @@ int ser_get_flags(unsigned char *flags);
 int ser_set_signals(unsigned char flags);
 int ser_get_signals(unsigned char *signals);
 int ser_read_byte(char* data);
+
+/* Bytes read / written through the serial port, for the activity lights */
+extern volatile unsigned int ser_read_count;
+extern volatile unsigned int ser_write_count;
 int ser_write_byte(char data);
 
 /* Tpdd Client interface functions */

@@ -74,6 +74,10 @@ ser_tx_remaining:	Get # bytes remaining to transmit
 
 ===========================================================================
 */
+/* Bytes read / written through the serial port, for the activity lights */
+volatile unsigned int ser_read_count = 0;
+volatile unsigned int ser_write_count = 0;
+
 unsigned ser_tx_remaining ()
 {
 
@@ -1691,6 +1695,8 @@ int ser_read_byte(char* data)
 	else if (setup.com_mode == SETUP_COM_SIM_TPDD)
 	{
 		int ret = tpdd_ser_read_byte(sp.pTpddContext, data);
+		if (ret != SER_NO_DATA)
+			ser_read_count++;
 
 		// Test if this is the last byte
 		if (ret == SER_LAST_BYTE)
@@ -1700,6 +1706,8 @@ int ser_read_byte(char* data)
 		}
 		return ret;
 	}
+
+	ser_read_count++;
 
 	// Check if there is a monitor window open and report the write
 	if (sp.pMonCallback != NULL)
@@ -1720,6 +1728,8 @@ int ser_write_byte(char data)
 	// Check if a port is open, return if not
 	if (sp.open_flag == FALSE)
 		return SER_NO_ERROR;
+
+	ser_write_count++;
 
 	// Check if COM port emulation configured for HOST port
 	if ((setup.com_mode == SETUP_COM_HOST) || 

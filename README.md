@@ -77,6 +77,10 @@ On Linux, build from source (below).
   *Files in Project* (Match case and Match whole word apply). Matching
   lines are listed in the Build pane; double-click one to open the file
   at that line. Find works with only a project open.
+- **Serial activity lights.** The status bar has two lights beside the
+  key box: red while the emulated machine reads from the serial port,
+  green while it writes. They work with a host port and with the built-in
+  TPDD emulation.
 - **Several Memory Editor windows.** *File > New Window* in the Memory
   Editor opens another, each with its own region, address and watch list.
   The first window's layout, markers and watches are the ones saved.

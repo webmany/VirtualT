@@ -68,6 +68,8 @@
 #include "romstrings.h"
 #include "remote.h"
 #include "tpddserverlog.h"
+#include "serial.h"
+#include <FL/fl_draw.H>
 
 extern "C" void vt_set_window_icon(void);
 
@@ -102,6 +104,80 @@ T100_Disp		*gpDebugMonitor;
 Fl_Box			*gpCode, *gpGraph, *gpKey, *gpSpeed, *gpCaps, *gpKeyInfo;
 Fl_Action_Icon	*gpPrint;
 Fl_Box			*gpMap = NULL;
+
+/*
+================================================================================
+Serial activity lights for the status bar: red while the emulated machine
+reads from the serial port, green while it writes.  serial.c counts the
+bytes (possibly on the emulation thread); a GUI timer turns them into lights.
+================================================================================
+*/
+#define SERIAL_LIGHT_SECONDS	0.05	/* how often the counts are checked */
+#define SERIAL_LIGHT_HOLD		3		/* checks a light stays on after a byte */
+
+class Fl_Serial_Lights : public Fl_Box
+{
+public:
+	Fl_Serial_Lights(int x, int y, int w, int h) : Fl_Box(FL_DOWN_BOX, x, y, w, h, 0)
+	{
+		m_ReadOn = m_WriteOn = 0;
+		m_ReadHold = m_WriteHold = 0;
+		m_LastRead = ser_read_count;
+		m_LastWrite = ser_write_count;
+		tooltip("Serial port: red = reading, green = writing");
+	}
+
+	// Called from the timer: light up for any bytes since the last check
+	void Update(void)
+	{
+		unsigned int r = ser_read_count, w = ser_write_count;
+
+		m_ReadHold = (r != m_LastRead) ? SERIAL_LIGHT_HOLD : (m_ReadHold > 0 ? m_ReadHold - 1 : 0);
+		m_WriteHold = (w != m_LastWrite) ? SERIAL_LIGHT_HOLD : (m_WriteHold > 0 ? m_WriteHold - 1 : 0);
+		m_LastRead = r;
+		m_LastWrite = w;
+
+		int readOn = m_ReadHold > 0, writeOn = m_WriteHold > 0;
+		if (readOn != m_ReadOn || writeOn != m_WriteOn)
+		{
+			m_ReadOn = readOn;
+			m_WriteOn = writeOn;
+			redraw();
+		}
+	}
+
+protected:
+	void draw(void)
+	{
+		draw_box();
+		int d = h() - 10;
+		int y0 = y() + (h() - d) / 2;
+		int x0 = x() + (w() - 2 * d - 6) / 2;
+		DrawLight(x0, y0, d, m_ReadOn ? FL_RED : fl_rgb_color(90, 30, 30));
+		DrawLight(x0 + d + 6, y0, d, m_WriteOn ? FL_GREEN : fl_rgb_color(30, 80, 30));
+	}
+
+	void DrawLight(int lx, int ly, int d, Fl_Color c)
+	{
+		fl_color(c);
+		fl_pie(lx, ly, d, d, 0, 360);
+		fl_color(FL_DARK3);
+		fl_arc(lx, ly, d, d, 0, 360);
+	}
+
+	int				m_ReadOn, m_WriteOn;
+	int				m_ReadHold, m_WriteHold;
+	unsigned int	m_LastRead, m_LastWrite;
+};
+
+Fl_Serial_Lights	*gpSerialLights = NULL;
+
+static void cb_serial_lights(void*)
+{
+	if (gpSerialLights != NULL)
+		gpSerialLights->Update();
+	Fl::repeat_timeout(SERIAL_LIGHT_SECONDS, cb_serial_lights);
+}
 Fl_Menu_Bar		*Menu;
 Fl_Preferences	virtualt_prefs(Fl_Preferences::USER, "virtualt.", "virtualt" ); 
 char			gsMenuROM[40];
@@ -486,6 +562,7 @@ extern "C" void resize_window()
 	gpCode->resize(60, ctrlY, 60, 20);
 	gpCaps->resize(-120, ctrlY, 60, 20);	/* Remove this from display completely */
 	gpKey->resize(-180, ctrlY, 120, 20);	/* Remove this from display completely */
+	gpSerialLights->resize(-220, ctrlY, 40, 20);	/* Remove this from display completely */
 	gpSpeed->resize(120, ctrlY, 60, 20);
 	gpMap->resize(180, ctrlY, 60, 20);
 	gpPrint->resize(240, ctrlY, 60, 20);
@@ -494,7 +571,8 @@ extern "C" void resize_window()
 	gpGraph->resize(0, ctrlY, 60, 20);
 	gpCode->resize(60, ctrlY, 60, 20);
 	gpCaps->resize(120, ctrlY, 60, 20);
-	gpKey->resize(180, ctrlY, 120, 20);
+	gpKey->resize(180, ctrlY, 80, 20);
+	gpSerialLights->resize(260, ctrlY, 40, 20);
 	gpSpeed->resize(300, ctrlY, 60, 20);
 	gpMap->resize(360, ctrlY, 60, 20);
 	gpPrint->resize(420, ctrlY, 60, 20);
@@ -2314,6 +2392,7 @@ void init_display(void)
 	gpCode = new Fl_Box(FL_DOWN_BOX,60, ctrlY, 60, 20,"CODE");
 	gpCaps = new Fl_Box(FL_DOWN_BOX,-120, ctrlY, 60, 20,"CAPS");
 	gpKey = new Fl_Box(FL_DOWN_BOX,-180, ctrlY, 120, 20,"");
+	gpSerialLights = new Fl_Serial_Lights(-220, ctrlY, 40, 20);
 	gpSpeed = new Fl_Box(FL_DOWN_BOX,120, ctrlY, 60, 20,"");
 	gpMap = new Fl_Box(FL_DOWN_BOX,180, ctrlY, 60, 20,"");
 	gpPrint = new Fl_Action_Icon(240, ctrlY, 60, 20, "Print Menu");
@@ -2321,7 +2400,8 @@ void init_display(void)
 	gpGraph = new Fl_Box(FL_DOWN_BOX,0, ctrlY, 60, 20,"GRAPH");
 	gpCode = new Fl_Box(FL_DOWN_BOX,60, ctrlY, 60, 20,"CODE");
 	gpCaps = new Fl_Box(FL_DOWN_BOX,120, ctrlY, 60, 20,"CAPS");
-	gpKey = new Fl_Box(FL_DOWN_BOX,180, ctrlY, 120, 20,"");
+	gpKey = new Fl_Box(FL_DOWN_BOX,180, ctrlY, 80, 20,"");
+	gpSerialLights = new Fl_Serial_Lights(260, ctrlY, 40, 20);
 	gpSpeed = new Fl_Box(FL_DOWN_BOX,300, ctrlY, 60, 20,"");
 	gpMap = new Fl_Box(FL_DOWN_BOX,360, ctrlY, 60, 20,"");
 	gpPrint = new Fl_Action_Icon(420, ctrlY, 60, 20, "Print Menu");
@@ -2360,6 +2440,8 @@ void init_display(void)
 #endif
 	gpKeyInfo->labelsize(10);
 	gSimKey = 0;
+
+	Fl::add_timeout(SERIAL_LIGHT_SECONDS, cb_serial_lights);
 
 	if (gpDisp != 0)
 	{
