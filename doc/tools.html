@@ -9,10 +9,15 @@
 <P> <H1 ALIGN="CENTER"><A NAME="tools">Chapter 7 - Tools</A></H1>
 
 <P>This chapter describes additional tools that VirtualT offers beyond the original 
-functinality of the hardware.  These tools include things such as a CPU Register
+functionality of the hardware.  These tools include things such as a CPU Register
 view / edit window, a memory editor, disassembler, etc.
 
 <OL>
+<LI><A HREF="#cpu_reg">CPU Registers</A></LI>
+<LI><A HREF="#mem_edit">Memory Editor</A></LI>
+<LI><A HREF="#periph">Peripheral Devices</A></LI>
+<LI><A HREF="#disassemble">Disassembler</A></LI>
+<LI><A HREF="#remem">ReMem Configuration</A></LI>
 </OL>
 
 <B><A HREF="help.html">Home</A></B>
@@ -47,7 +52,7 @@ the selected model.  When the ReMem or Rampac memory emulation is enabled, the l
 options for RAM and Flash as needed.  When a particular bank is selected, the memory edit portion of the 
 dialog will be updated with the data for that bank.
 <p>The memory edit portion of the dialog shows the emulated memory in real-time and is not a
-copy of the memory.  This means changes are made "in-place" and are made immediately.  Their is
+copy of the memory.  This means changes are made "in-place" and are made immediately.  There is
 no need to save or load.  Changes to the ROM space in Base Memory emulation mode will not be
 written to the ROM file.  As can be seen in the figure below, the edit window consist of an address
 field, a hex display field and an ASCII display field.  Data can be edited in either hex or ASCII
@@ -55,9 +60,32 @@ formats.  Changes are always made in overwrite mode vs. insert mode.  Standard k
 are supported such as left, right, pageup, etc.  The TAB key will move the cursor between the hex 
 and ASCII edit fields.  Additionally the cursor can be positioned anywhere in the edit window by
 clicking the mouse pointer in the desired location.
-<p>The address display field shows the absolute address of the current edit cursor.  There is
-currently no way to type an address and "move" to that location, but this feature will be added
-later.
+<p>The Address field shows the absolute address of the edit cursor.  Type an address in it
+and press Enter to move there.
+
+<p>Below the memory panel is the Watch window, a table of named memory locations whose values
+are updated while the emulation runs.  Each row has a name, the value, the address, the type
+(U8, S8, Hex8, U16, S16, Hex16 or String) and the memory region.  Click a cell to edit it, or
+right-click the Type or Rgn column to choose from a list.  File -&gt; Hide Watch window
+(or Show Watch window) hides or shows the table.
+
+<p>Right-click in the memory panel to create a marker at that address, or to delete markers.
+F7 and Shift+F7 move to the next and previous marker.
+
+<p>The File menu also has:
+<UL>
+<LI><B>Load from File</B> - load a binary or HEX file into memory at a given address.</LI>
+<LI><B>Save to File</B> - save a range of memory as a binary or HEX file.</LI>
+<LI><B>Setup</B> - the font size, bold text, black background and color highlighting.</LI>
+<LI><B>New Window</B> - open another Memory Editor window.</LI>
+</UL>
+
+<p><B>Several windows.</B> Each Memory Editor window has its own region, address, watch list
+and Watch window setting, so you can, for example, watch a program's variables in one window
+and a ROM table in another.  Later windows are titled "Memory Editor 2", "Memory Editor 3"
+and so on.  Tools -&gt; Memory Editor from another window brings the first one to the front.
+The first window's size, markers and watch list are saved when it closes; if you close it
+while others are open, the next window takes its place.
 <p>
 <img src="mem_edit.jpg">
 
@@ -107,16 +135,25 @@ display purposes only and cannot affect the emulation status.
 
 
 <h2><a name="disassemble">Disassembler</a></h2>
-<p>The disassembler window provides a disassembly of the emulated model's System ROM.   Additional
-functionality will be added in a future release of VirtualT to extend this capability to
-disassemble user selected programs.
+<p>The Disassembler window shows an 8085 disassembly of the emulated model's System ROM when
+it opens.  File -&gt; Disassemble chooses something else to disassemble:
+<UL>
+<LI><B>ROM</B> - the Main ROM, the model's other ROMs (such as MS Plan, or ROM B and C), the
+	option ROM, or, when REX or REX# memory emulation is on, any non-blank REX flash block.
+	REX blocks are named from the REX directory, for example "REX 8 TS-DOS".</LI>
+<LI><B>Target .CO</B> - a .CO program in the emulated machine's RAM.</LI>
+<LI><B>Host file</B> - a file on the computer running VirtualT.</LI>
+</UL>
+<p>Edit -&gt; Find (Ctrl+F) searches the disassembly for text, such as a label, an instruction
+or an address, and F3 finds the next match.  File -&gt; Save writes the disassembly to a text
+file.
 
 <h2><a name="remem">ReMem Configuration</a></h2>
-<p>The ReMem Configuration Dialog provides edit controls for iewing and modifying the ReMem
+<p>The ReMem Configuration Dialog provides edit controls for viewing and modifying the ReMem
 memory expansion emulation settings.  Controls are provided for both the current activation
 state and for editing the eight maps that control MMU operation.  Additionally, memory display
 windows are provided to indicate current RAM and Flash memory usage and mapping locations.
-<p>Maps are edtied by selecting the desired map, bank and vector updating the conrols provided.
+<p>Maps are edited by selecting the desired map, bank and vector updating the controls provided.
 Vectors for a given map and bank can be updated sequentially with incrementing Map Data pointers
 to map consecutive 1K regions of RAM or Flash.  The Chip Select and Sector Lock bits will be
 copied.  To use this feature, select a starting vector and click "Copy Sequential".  All entries
@@ -124,6 +161,5 @@ below the selected vector will be updated.
 <p>
 <img src="remem_cfg.jpg">
 
-<h2>
 </BODY>
 </HTML>

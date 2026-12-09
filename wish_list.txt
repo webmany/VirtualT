@@ -18,8 +18,6 @@ in no specfic order.
 
 - Add a Font Editor for TDock VGA.
 
-- Add "Install TDock Tools" menu item to automatically install the TDock CO files.
-
 - Add ability to support more than one active emulation.
 
 - Fix issue on Mac where File Browsing sometime doesn't work.
