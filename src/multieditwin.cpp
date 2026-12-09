@@ -532,38 +532,90 @@ int Fl_Multi_Edit_Window::ReplaceNext(const char* pFind,
 	return replacement;
 }
 
-int Fl_Multi_Edit_Window::ForwardSearch(const char *pFind, int caseSensitive)
+/*
+===============================================================
+Returns TRUE if the len characters at pos are not part of a
+longer word.
+===============================================================
+*/
+static int is_word_char(char c)
 {
-	int pos = insert_position();
-	int found = m_tb->search_forward(pos, pFind, &pos, caseSensitive);
-	if (found)
-	{
-		take_focus();
-		insert_position(pos+strlen(pFind));
-		show_insert_position();
-		m_tb->select(pos, pos+strlen(pFind));
-	}
-	else
-		return FALSE;
+	return isalnum((unsigned char) c) || c == '_' || c == '$';
+}
 
+static int is_whole_word(My_Text_Buffer* tb, int pos, int len)
+{
+	if (pos > 0 && is_word_char(tb->character(pos - 1)))
+		return FALSE;
+	if (pos + len < tb->length() && is_word_char(tb->character(pos + len)))
+		return FALSE;
 	return TRUE;
 }
 
-int Fl_Multi_Edit_Window::BackwardSearch(const char *pFind, int caseSensitive)
+/*
+===============================================================
+Searches forward from the cursor and selects the match.  With
+wholeWord, matches inside a longer word are skipped.  Only
+matches between rangeStart and rangeEnd (-1: end of text)
+count.
+===============================================================
+*/
+int Fl_Multi_Edit_Window::ForwardSearch(const char *pFind, int caseSensitive,
+	int wholeWord, int rangeStart, int rangeEnd)
 {
-	int pos = insert_position()-1;
-	int found = m_tb->search_backward(pos, pFind, &pos, caseSensitive);
-	if (found)
-	{
-		insert_position(pos+strlen(pFind));
-		show_insert_position();
-		take_focus();
-		m_tb->select(pos, pos+strlen(pFind));
-	}
-	else
-		return FALSE;
+	int len = strlen(pFind);
+	int end = (rangeEnd < 0 || rangeEnd > m_tb->length()) ? m_tb->length() : rangeEnd;
+	int pos = insert_position();
+	int found;
 
-	return TRUE;
+	if (pos < rangeStart)
+		pos = rangeStart;
+	while (m_tb->search_forward(pos, pFind, &found, caseSensitive))
+	{
+		if (found + len > end)
+			break;
+		if (!wholeWord || is_whole_word(m_tb, found, len))
+		{
+			take_focus();
+			insert_position(found + len);
+			show_insert_position();
+			m_tb->select(found, found + len);
+			return TRUE;
+		}
+		pos = found + 1;
+	}
+	return FALSE;
+}
+
+/*
+===============================================================
+Searches backward from the cursor; see ForwardSearch.
+===============================================================
+*/
+int Fl_Multi_Edit_Window::BackwardSearch(const char *pFind, int caseSensitive,
+	int wholeWord, int rangeStart, int rangeEnd)
+{
+	int len = strlen(pFind);
+	int pos = insert_position() - 1;
+	int found;
+
+	if (rangeEnd >= 0 && pos > rangeEnd)
+		pos = rangeEnd;
+	while (pos > 0 && m_tb->search_backward(pos, pFind, &found, caseSensitive))
+	{
+		if (found < rangeStart)
+			break;
+		if (!wholeWord || is_whole_word(m_tb, found, len))
+		{
+			insert_position(found + len);
+			show_insert_position();
+			take_focus();
+			m_tb->select(found, found + len);
+			return TRUE;
+		}
+		pos = found + len - 1;
+	}
+	return FALSE;
 }
 
 #if 0

@@ -77,6 +77,10 @@ On Linux, build from source (below).
   *Files in Project* (Match case and Match whole word apply). Matching
   lines are listed in the Build pane; double-click one to open the file
   at that line. Find works with only a project open.
+- **IDE Find options that did nothing now work:** *Search backward*,
+  *Match whole word* and *Current Selection* (searches the selection made
+  before opening Find; a multi-line selection picks it automatically).
+  Backward search also finds a match at the very start of a file.
 - **IDE auto-reload.** A file changed outside the IDE is reloaded. If it
   has unsaved edits, the IDE asks first; Return or Escape keeps them.
 

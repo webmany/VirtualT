@@ -877,7 +877,7 @@ void My_Text_Buffer::add_predelete_callback(My_Text_Predelete_Cb bufPreDeleteCB,
     	newPreDeleteProcs[i + 1] = mPredeleteProcs[i];
     	newCBArgs[i + 1] = mPredeleteCbArgs[i];
     }
-    if (! mNPredeleteProcs != 0) {
+    if (mNPredeleteProcs != 0) {
 		 delete [] mPredeleteProcs;
 		 delete [] mPredeleteCbArgs;
     }
@@ -1213,11 +1213,14 @@ int My_Text_Buffer::search_backward( int startPos, const char *searchString,
   while (startPos > 0) {
     bp = startPos-1;
     sp = searchString+strlen(searchString)-1;
-    do {
+    // compare backwards from bp; a match may start at position 0
+    for (;;) {
       if (sp < searchString) { *foundPos = bp+1; return 1; }
-    } while ((matchCase ? character(bp--) == *sp-- :
-                         toupper(character(bp--)) == toupper(*sp--))
-             && bp >= 0);
+      if (bp < 0) break;
+      if (matchCase ? character(bp) != *sp :
+                      toupper(character(bp)) != toupper(*sp)) break;
+      bp--; sp--;
+    }
     startPos--;
   }
   return 0;

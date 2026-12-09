@@ -66,8 +66,10 @@ public:
 	MString&		Title(void) { return m_Title; }
 	void			DisableHl(void);
 	void			EnableHl(void);
-	int				ForwardSearch(const char *pFind, int caseSensitive = TRUE);
-	int				BackwardSearch(const char *pFind, int caseSensitive = TRUE);
+	int				ForwardSearch(const char *pFind, int caseSensitive = TRUE,
+						int wholeWord = 0, int rangeStart = 0, int rangeEnd = -1);
+	int				BackwardSearch(const char *pFind, int caseSensitive = TRUE,
+						int wholeWord = 0, int rangeStart = 0, int rangeEnd = -1);
 	virtual void	show(void) { My_Text_Editor::show(); Fl_Widget::show(); }
     virtual void	buffer(My_Text_Buffer* buf);
 	void			tab_distance(int);

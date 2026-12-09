@@ -200,6 +200,8 @@ public:
 	void			Redo(void);
 	void			CheckFilesChanged(void);
 	int				FindInFiles(const char *pFind, int inProject);
+	void			FindOptions(class Fl_Multi_Edit_Window* mw, int& wholeWord,
+						int& rangeStart, int& rangeEnd);
 	void			Find(void);
 	void			FindNext(void);
 	void			FindPrev(void);
@@ -238,6 +240,9 @@ public:
 	VT_ReplaceDlg*	m_pReplaceDlg;
 	VT_FindDlg*		m_pFindDlg;
 	int				m_LastFind;
+	class Fl_Multi_Edit_Window*	m_FindSelWindow;	// selection to search ("Current Selection")
+	int				m_FindSelStart;
+	int				m_FindSelEnd;
 	Flu_Combo_List *m_pToolbarFind;
 
 protected:

@@ -1659,6 +1659,9 @@ VT_Ide::VT_Ide(int x, int y, int w, int h, const char *title)
 	m_OpenLocation = 0;
 	gRootpath = path;
 
+	m_FindSelWindow = NULL;
+	m_FindSelStart = m_FindSelEnd = 0;
+
 	// Watch open files for changes made outside the IDE
 	Fl::add_timeout(FILE_CHECK_SECONDS, cb_check_files, this);
 }
@@ -2089,11 +2092,57 @@ void VT_Ide::Find(void)
 			return;
 		m_pFindDlg->m_pFindIn->value(FIND_IN_PROJECT);
 	}
+	else
+	{
+		// Remember the selection for "Current Selection" (searching
+		// selects each match, so the range can't be read later)
+		int start, end;
+		m_FindSelWindow = NULL;
+		if (mw->buffer()->selection_position(&start, &end) && end > start)
+		{
+			m_FindSelWindow = mw;
+			m_FindSelStart = start;
+			m_FindSelEnd = end;
+
+			// A selection of more than one line is what to search in
+			char* pSel = mw->buffer()->text_range(start, end);
+			if (strchr(pSel, '\n') != NULL)
+				m_pFindDlg->m_pFindIn->value(FIND_IN_SELECTION);
+			free(pSel);
+		}
+		else if (m_pFindDlg->m_pFindIn->value() == FIND_IN_SELECTION)
+			m_pFindDlg->m_pFindIn->value(FIND_IN_WINDOW);
+	}
 
 	m_pFindDlg->m_pFindDlg->show();
 	m_pFindDlg->m_pFind->take_focus();
 	m_pFindDlg->m_pFind->selectall();
 	m_LastFind = LAST_FIND_DLG;
+}
+
+/*
+=============================================================
+The Find dialog's options for searching window mw: whole
+words only, and the range to search ("Current Selection"
+searches the selection remembered when the dialog opened).
+The toolbar search uses neither.
+=============================================================
+*/
+void VT_Ide::FindOptions(Fl_Multi_Edit_Window* mw, int& wholeWord, int& rangeStart, int& rangeEnd)
+{
+	wholeWord = 0;
+	rangeStart = 0;
+	rangeEnd = -1;
+	if (m_LastFind == LAST_FIND_TOOLBAR)
+		return;
+
+	wholeWord = m_pFindDlg->m_pWholeWord->value();
+	if (m_pFindDlg->m_pFindIn->value() == FIND_IN_SELECTION && mw == m_FindSelWindow)
+	{
+		int len = mw->buffer()->length();
+		rangeStart = m_FindSelStart < len ? m_FindSelStart : len;
+		rangeEnd = m_FindSelEnd < len ? m_FindSelEnd : len;
+	}
 }
 
 /*
@@ -2332,10 +2381,21 @@ void VT_Ide::FindNext(void)
 		return;
 	}
 
+	// "Search backward" turns Find Next around
+	if (m_LastFind != LAST_FIND_TOOLBAR && m_pFindDlg->m_pBackward->value())
+	{
+		FindPrev();
+		return;
+	}
+
 	// First get a pointer to the active (topmost) window
 	mw = (Fl_Multi_Edit_Window*) m_EditTabs->value();
 	if (mw == NULL)
 		return;
+
+	// Dialog options: whole words only, and the remembered selection
+	int wholeWord = 0, rangeStart = 0, rangeEnd = -1;
+	FindOptions(mw, wholeWord, rangeStart, rangeEnd);
 
     Fl::focus(mw);
     m_pFindDlg->m_pErrorMsg->hide();
@@ -2359,11 +2419,13 @@ void VT_Ide::FindNext(void)
 		SaveFindHistory(m_pFindDlg->m_pFind, pFind);
 	}
 
-	if (!mw->ForwardSearch(m_Search, m_pFindDlg->m_pMatchCase->value()))
+	if (!mw->ForwardSearch(m_Search, m_pFindDlg->m_pMatchCase->value(),
+			wholeWord, rangeStart, rangeEnd))
 	{
 		// Save the current position and search from beginning of file
 		mw->insert_position(0);
-		if (!mw->ForwardSearch(m_Search, m_pFindDlg->m_pMatchCase->value()))
+		if (!mw->ForwardSearch(m_Search, m_pFindDlg->m_pMatchCase->value(),
+			wholeWord, rangeStart, rangeEnd))
 		{
 			if (m_LastFind != LAST_FIND_TOOLBAR)
 			{
@@ -2404,6 +2466,10 @@ void VT_Ide::FindPrev(void)
 	if (mw == NULL)
 		return;
 
+	// Dialog options: whole words only, and the remembered selection
+	int wholeWord = 0, rangeStart = 0, rangeEnd = -1;
+	FindOptions(mw, wholeWord, rangeStart, rangeEnd);
+
     m_pFindDlg->m_pErrorMsg->hide();
 
 	if (m_LastFind == LAST_FIND_TOOLBAR)
@@ -2425,11 +2491,13 @@ void VT_Ide::FindPrev(void)
 		SaveFindHistory(m_pFindDlg->m_pFind, pFind);
 	}
 
-	if (!mw->BackwardSearch(m_Search, m_pFindDlg->m_pMatchCase->value()))
+	if (!mw->BackwardSearch(m_Search, m_pFindDlg->m_pMatchCase->value(),
+			wholeWord, rangeStart, rangeEnd))
 	{
 		// Save the current position and search from beginning of file
 		mw->insert_position(99999999);
-		if (!mw->BackwardSearch(m_Search, m_pFindDlg->m_pMatchCase->value()))
+		if (!mw->BackwardSearch(m_Search, m_pFindDlg->m_pMatchCase->value(),
+			wholeWord, rangeStart, rangeEnd))
 		{
 			if (m_LastFind != LAST_FIND_TOOLBAR)
 			{
