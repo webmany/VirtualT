@@ -3129,7 +3129,11 @@ int My_Text_Display::handle(int event)
 		{
 		  buffer()->secondary_unselect();
 		  position_to_linecol(pos, &line, &mCurrentCol);
-		  if (strcmp(buffer()->text_range(buffer()->line_start(pos), buffer()->line_start(pos) + 14), "Error in line ") == 0)
+		  // "Error in line N(file)" from a build, "Found in line N(file)" from Find in Files
+		  char *pStart = buffer()->text_range(buffer()->line_start(pos), buffer()->line_start(pos) + 14);
+		  int isFileLine = strcmp(pStart, "Error in line ") == 0 || strcmp(pStart, "Found in line ") == 0;
+		  free(pStart);
+		  if (isFileLine)
 		  {
 			  /* Determine line number and filename of error */
 			  int errNumPos = buffer()->word_start(buffer()->line_start(pos) + 14);

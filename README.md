@@ -73,6 +73,10 @@ On Linux, build from source (below).
 - **IDE Undo / Redo.** Editor windows keep a full undo history (up to
   1000 steps): a run of typing, Backspace or Delete is one step. Redo is
   Ctrl+Y or Ctrl+Shift+Z (Cmd+Shift+Z on macOS), and on the Edit menu.
+- **IDE Find in Files.** The Find dialog can search *All Open Files* or
+  *Files in Project* (Match case and Match whole word apply). Matching
+  lines are listed in the Build pane; double-click one to open the file
+  at that line. Find works with only a project open.
 - **IDE auto-reload.** A file changed outside the IDE is reloaded. If it
   has unsaved edits, the IDE asks first; Return or Escape keeps them.
 

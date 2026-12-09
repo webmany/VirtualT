@@ -199,6 +199,7 @@ public:
 	void			Undo(void);
 	void			Redo(void);
 	void			CheckFilesChanged(void);
+	int				FindInFiles(const char *pFind, int inProject);
 	void			Find(void);
 	void			FindNext(void);
 	void			FindPrev(void);

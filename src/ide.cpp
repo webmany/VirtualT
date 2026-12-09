@@ -62,6 +62,14 @@
 #include "memory.h"
 #include <FL/fl_ask.H>
 #include <FL/filename.H>
+#include <string>
+#include <vector>
+
+// Find dialog "Find in" choices
+#define FIND_IN_WINDOW		0
+#define FIND_IN_SELECTION	1
+#define FIND_IN_OPEN_FILES	2
+#define FIND_IN_PROJECT		3
 
 // How often the IDE looks for open files changed outside it
 #define FILE_CHECK_SECONDS	2.0
@@ -1296,7 +1304,9 @@ void VT_Ide::ErrorReport(int lineNo, char* pFilename)
 	My_Text_Editor* mte;
 
 	/* Convert filename to an absolute path */
-	MString absPath = MakePathAbsolute(path, m_ActivePrj->m_RootPath);
+	MString absPath = path;
+	if (m_ActivePrj != NULL)
+		absPath = MakePathAbsolute(path, m_ActivePrj->m_RootPath);
 
 	/* Open the file if it isn't already */
 	OpenFile(absPath);
@@ -2070,10 +2080,15 @@ void VT_Ide::Find(void)
 {
 	Fl_Multi_Edit_Window*	mw;
 
-	// First get a pointer to the active (topmost) window
+	// First get a pointer to the active (topmost) window.  With no file
+	// open, the project's files can still be searched.
 	mw = (Fl_Multi_Edit_Window*) m_EditTabs->value();
 	if (mw == NULL)
-		return;
+	{
+		if (m_ActivePrj == NULL)
+			return;
+		m_pFindDlg->m_pFindIn->value(FIND_IN_PROJECT);
+	}
 
 	m_pFindDlg->m_pFindDlg->show();
 	m_pFindDlg->m_pFind->take_focus();
@@ -2112,6 +2127,184 @@ static void SaveFindHistory(Flu_Combo_List *pList, const char *pFind)
 
 /*
 =============================================================
+Find in Files helpers.
+=============================================================
+*/
+static int find_is_word_char(char c)
+{
+	return isalnum((unsigned char) c) || c == '_' || c == '$';
+}
+
+// Returns 1 if pFind occurs in the line (len characters)
+static int find_in_line(const char* pLine, int len, const char* pFind, int findLen,
+	int matchCase, int wholeWord)
+{
+	for (int x = 0; x + findLen <= len; x++)
+	{
+		int y;
+		for (y = 0; y < findLen; y++)
+		{
+			char a = pLine[x + y], b = pFind[y];
+			if (matchCase ? a != b : tolower((unsigned char) a) != tolower((unsigned char) b))
+				break;
+		}
+		if (y < findLen)
+			continue;
+		if (wholeWord && ((x > 0 && find_is_word_char(pLine[x - 1])) ||
+				(x + findLen < len && find_is_word_char(pLine[x + findLen]))))
+			continue;
+		return 1;
+	}
+	return 0;
+}
+
+// Adds the source files of a project group (and its sub-groups) to files
+static void find_collect_sources(VT_Ide* pIde, VTObArray& objects, const MString& root,
+	std::vector<std::string>& files)
+{
+	for (int x = 0; x < objects.GetSize(); x++)
+	{
+		VTObject* pObj = objects[x];
+		if (strcmp(pObj->GetClass()->m_ClassName, "VT_IdeGroup") == 0)
+			find_collect_sources(pIde, ((VT_IdeGroup *) pObj)->m_Objects, root, files);
+		else if (strcmp(pObj->GetClass()->m_ClassName, "VT_IdeSource") == 0)
+		{
+			MString path = pIde->MakePathAbsolute(((VT_IdeSource *) pObj)->m_Name, root);
+			files.push_back((const char *) path);
+		}
+	}
+}
+
+/*
+=============================================================
+Searches all open files, or every source file in the project,
+and lists each matching line in the Build pane as
+"Found in line N(file):  text".  Double-clicking a line there
+opens the file at that line.  Open files are searched as they
+are in the editor, unsaved edits included.  Returns 0 if
+there was nothing to search.
+=============================================================
+*/
+int VT_Ide::FindInFiles(const char* pFind, int inProject)
+{
+	std::vector<std::string>	files;
+	MString						root, text, name;
+	int							matchCase = m_pFindDlg->m_pMatchCase->value();
+	int							wholeWord = m_pFindDlg->m_pWholeWord->value();
+	int							findLen = (int) strlen(pFind);
+	int							matches = 0, fileCount = 0;
+	int							c, children = m_EditTabs->children();
+
+	if (m_ActivePrj != NULL)
+		root = m_ActivePrj->m_RootPath;
+
+	if (inProject)
+	{
+		if (m_ActivePrj == NULL)
+		{
+			m_pFindDlg->m_ErrMsg = "No project is open";
+			m_pFindDlg->m_pErrorMsg->label((const char *) m_pFindDlg->m_ErrMsg);
+			m_pFindDlg->m_pErrorMsg->show();
+			return 0;
+		}
+		find_collect_sources(this, m_ActivePrj->m_Groups, root, files);
+	}
+	else
+	{
+		for (c = 0; c < children; c++)
+		{
+			Fl_Multi_Edit_Window* mw = dynamic_cast<Fl_Multi_Edit_Window*>(m_EditTabs->child(c));
+			if (mw != NULL && mw->Filename() != "")
+				files.push_back((const char *) mw->Filename());
+		}
+	}
+
+	m_BuildTextBuf->remove(0, m_BuildTextBuf->length());
+	text.Format("Searching %s for \"%s\"...\n", inProject ? "project files" : "open files", pFind);
+	m_BuildTextBuf->append((const char *) text);
+
+	for (size_t f = 0; f < files.size(); f++)
+	{
+		// Skip a file listed twice
+		size_t g;
+		for (g = 0; g < f && files[g] != files[f]; g++)
+			;
+		if (g < f)
+			continue;
+
+		// The editor's copy if the file is open, else the file on disk
+		std::string	contents;
+		int			found = 0;
+		for (c = 0; c < children && !found; c++)
+		{
+			Fl_Multi_Edit_Window* mw = dynamic_cast<Fl_Multi_Edit_Window*>(m_EditTabs->child(c));
+			if (mw != NULL && strcmp((const char *) mw->Filename(), files[f].c_str()) == 0)
+			{
+				char* pText = mw->buffer()->text();
+				contents = pText;
+				free(pText);
+				found = 1;
+			}
+		}
+		if (!found)
+		{
+			FILE* fd = fopen(files[f].c_str(), "rb");
+			if (fd == NULL)
+				continue;
+			char	buf[4096];
+			size_t	n;
+			while ((n = fread(buf, 1, sizeof(buf), fd)) > 0)
+				contents.append(buf, n);
+			fclose(fd);
+		}
+		fileCount++;
+
+		// Name relative to the project folder where it can be
+		name = files[f].c_str();
+		if (root != "" && strncmp(files[f].c_str(), (const char *) root, root.GetLength()) == 0
+				&& files[f][root.GetLength()] == '/')
+			name = files[f].c_str() + root.GetLength() + 1;
+
+		int lineNo = 1;
+		size_t start = 0;
+		while (start < contents.size())
+		{
+			size_t end = contents.find('\n', start);
+			if (end == std::string::npos)
+				end = contents.size();
+			int len = (int) (end - start);
+			if (len > 0 && contents[start + len - 1] == '\r')
+				len--;
+			if (find_in_line(contents.c_str() + start, len, pFind, findLen, matchCase, wholeWord))
+			{
+				std::string line(contents, start, len);
+				size_t lead = line.find_first_not_of(" \t");
+				char prefix[32];
+				snprintf(prefix, sizeof(prefix), "Found in line %d(", lineNo);
+				std::string out = prefix;
+				out += (const char *) name;
+				out += "):  ";
+				if (lead != std::string::npos)
+					out.append(line, lead, std::string::npos);
+				out += "\n";
+				m_BuildTextBuf->append(out.c_str());
+				matches++;
+			}
+			lineNo++;
+			start = end + 1;
+		}
+	}
+
+	text.Format("%d line%s found in %d file%s\n", matches, matches == 1 ? "" : "s",
+		fileCount, fileCount == 1 ? "" : "s");
+	m_BuildTextBuf->append((const char *) text);
+	m_Tabs->value(m_BuildTab);
+	m_BuildTextDisp->scroll(1, 0);
+	return 1;
+}
+
+/*
+=============================================================
 FindAgain routine handles the Edit->Find Next menu item.
 The routine identifies the active window and calls the Fl 
 cut routine.
@@ -2121,6 +2314,23 @@ void VT_Ide::FindNext(void)
 {
 	Fl_Multi_Edit_Window*	mw;
 	const char *			pFind = NULL;
+
+	// Searching several files: list the matches in the Build pane
+	if (m_LastFind != LAST_FIND_TOOLBAR && m_pFindDlg->m_pFindIn->value() >= FIND_IN_OPEN_FILES)
+	{
+		m_pFindDlg->m_pErrorMsg->hide();
+		pFind = m_pFindDlg->m_pFind->value();
+		if (pFind[0] == '\0')
+		{
+			m_pFindDlg->m_pFindDlg->show();
+			m_pFindDlg->m_pFind->take_focus();
+			return;
+		}
+		SaveFindHistory(m_pFindDlg->m_pFind, pFind);
+		if (FindInFiles(pFind, m_pFindDlg->m_pFindIn->value() == FIND_IN_PROJECT))
+			m_pFindDlg->m_pFindDlg->hide();
+		return;
+	}
 
 	// First get a pointer to the active (topmost) window
 	mw = (Fl_Multi_Edit_Window*) m_EditTabs->value();
@@ -4470,6 +4680,8 @@ VT_FindDlg::VT_FindDlg(class VT_Ide* pParent)
 	m_pFindIn = new Fl_Choice(20, 95, 360, 25, "");
 	m_pFindIn->add("Current Window");
 	m_pFindIn->add("Current Selection");
+	m_pFindIn->add("All Open Files");
+	m_pFindIn->add("Files in Project");
 	m_pFindIn->value(0);
 	m_pFindDlg->resizable(m_pFindIn);
 
