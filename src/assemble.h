@@ -540,6 +540,8 @@ public:
 	CSymbol*			LookupSymOtherModules(MString& name, CSegment** pSeg = NULL);
 	void				ResetContent(void);
 	int					CreateObjFile(const char *filename, const char *sourcefile);
+	void				CreateDebugInfo(const char *filename);
+	int					RangeSectionIndex(CSegment* pSeg, unsigned int address);
 	int					InvalidRelocation(CRpnEquation* pEq, char &rel_mask, CSegment *&pSeg,
 							char &pcRel);
 	int					EquationIsExtern(CRpnEquation* pEq, int size);

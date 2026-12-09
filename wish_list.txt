@@ -2,15 +2,6 @@ This is a list of things that I still want to add / improve in VirtualT
 in no specfic order.
 
 
-- Add debug information generation to Assembler and Linker.
-
-- Add interface to IDE to set and track breakpoints in assembly source files.
-
-- Add interface to IDE to do source level single stepping using added debug info.
-
-
-- Add interface to IDE to set and display variables in debug mode.
-
 - Update TDock VGA so that it pulls in the M100 ROM and doesn't depen on the M100
   ROM being active.
 
@@ -19,9 +10,3 @@ in no specfic order.
 - Add a Font Editor for TDock VGA.
 
 - Add ability to support more than one active emulation.
-
-- Fix issue on Mac where File Browsing sometime doesn't work.
-
-- Fix issue on Mac where IDE doesn't work properly.
-
-

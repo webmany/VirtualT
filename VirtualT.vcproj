@@ -1006,6 +1006,10 @@
 					>
 				</File>
 				<File
+					RelativePath=".\src\idedebug.cpp"
+					>
+				</File>
+				<File
 					RelativePath="src\ide.cpp"
 					>
 					<FileConfiguration
@@ -1394,6 +1398,10 @@
 				</File>
 				<File
 					RelativePath="src\FLU\FluSimpleString.h"
+					>
+				</File>
+				<File
+					RelativePath=".\src\idedebug.h"
 					>
 				</File>
 				<File

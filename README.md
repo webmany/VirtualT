@@ -106,6 +106,16 @@ On Linux, build from source (below).
   Backward search also finds a match at the very start of a file.
 - **IDE auto-reload.** A file changed outside the IDE is reloaded. If it
   has unsaved edits, the IDE asks first; Return or Escape keeps them.
+- **IDE source-level debugging.** With *Generate Debug Info* on for the
+  assembler and linker, a build writes a `.dbg` file mapping addresses to
+  source lines and labels. The new **Debug** menu sets breakpoints (or
+  click the editor margin), runs, breaks, and steps into, over and out of
+  routines a source line at a time, with run to cursor. The Debug tab
+  shows the stop location, registers and stack; the Watch tab shows
+  labels, registers and addresses as bytes, words, strings or hex dumps.
+  Breakpoints and watches are saved in the project's `.dbs` file.
+- **IDE Find Next crash fixed.** *Find Next* or *Find Prev* before any
+  search crashed; it now opens the Find dialog.
 
 ## Building on Linux
 

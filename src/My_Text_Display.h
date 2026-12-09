@@ -40,6 +40,12 @@ class My_Text_Buffer;
 
 typedef void (*MyTextDisplay_ReportError_t)(int lineNo, char* file, void* opaque);
 
+/* Utility margin markers (debugger breakpoints and current line) */
+#define MARGIN_MARK_BREAKPOINT	0x01
+#define MARGIN_MARK_CURRENT		0x02
+typedef int (*MyTextDisplay_MarginInfo_t)(class My_Text_Display* pDisp, int lineNo, void* opaque);
+typedef void (*MyTextDisplay_MarginClick_t)(class My_Text_Display* pDisp, int lineNo, void* opaque);
+
 class FL_EXPORT My_Text_Display: public Fl_Double_Window {
   public:
     enum {
@@ -113,6 +119,10 @@ class FL_EXPORT My_Text_Display: public Fl_Double_Window {
 	int current_column(void) { return mCurrentCol; }
 	void register_error_report(MyTextDisplay_ReportError_t pFunc, void* pOpaque)
 						{ m_pErrorFunc = pFunc, m_pErrorOpaque = pOpaque; }
+	void register_margin(MyTextDisplay_MarginInfo_t pInfo, MyTextDisplay_MarginClick_t pClick,
+						void* pOpaque)
+						{ m_pMarginInfo = pInfo, m_pMarginClick = pClick, m_pMarginOpaque = pOpaque; }
+	int line_at_y(int y);
     
     void highlight_data(My_Text_Buffer *styleBuffer,
                         const Style_Table_Entry *styleTable,
@@ -296,6 +306,10 @@ class FL_EXPORT My_Text_Display: public Fl_Double_Window {
 
 	MyTextDisplay_ReportError_t	m_pErrorFunc;
 	void*						m_pErrorOpaque;
+	MyTextDisplay_MarginInfo_t	m_pMarginInfo;
+	MyTextDisplay_MarginClick_t	m_pMarginClick;
+	void*						m_pMarginOpaque;
+	void						draw_margin_marks(void);
 
     Fl_Scrollbar* mHScrollBar;
     Fl_Scrollbar* mVScrollBar;

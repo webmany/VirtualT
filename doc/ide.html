@@ -19,6 +19,7 @@ emulated hardware.
 <LI><A HREF="#ide_editing">Editing</A></LI>
 <LI><A HREF="#ide_assembler">Assembler</A></LI>
 <LI><A HREF="#ide_linking">Linker</A></LI>
+<LI><A HREF="#ide_debugging">Debugging</A></LI>
 </OL>
 
 <B><A HREF="help.html">Home</A></B>
@@ -82,8 +83,11 @@ with the project (File -&gt; Save Project, or when you are asked on closing the 
 <LI><B>Automatic Externs</B> - make every label public, and treat labels that are not
 	defined in a file as external (to be found by the linker) instead of reporting
 	them as errors, so separate files need no PUBLIC or EXTERN lines.</LI>
-<LI><B>Generate Debug Info</B> and <B>Generate Browse Info</B> - reserved for
-	source-level debugging, which the IDE doesn't use yet.</LI>
+<LI><B>Generate Debug Info</B> - write the source line of each instruction and the
+	address of each label next to the .obj file (a .adb file), for
+	<A HREF="#ide_debugging">source-level debugging</A>.  Turn on the Linker's
+	Generate Debug Info as well.</LI>
+<LI><B>Generate Browse Info</B> - reserved; not used.</LI>
 <LI><B>Additional Include Directories</B> - directories searched by #include, separated
 	by semicolons.</LI>
 <LI><B>Additional Assembler Defines</B> - defines for every source file, separated by
@@ -95,6 +99,9 @@ with the project (File -&gt; Save Project, or when you are asked on closing the 
 <UL>
 <LI><B>Generate Map File</B> - write a .map file listing where each segment and
 	symbol was placed.</LI>
+<LI><B>Generate Debug Info</B> - combine the assembler's debug information into a
+	.dbg file named after the Output Name, with the final address of every source
+	line and label.  The IDE loads it after each successful build.</LI>
 <LI><B>FLASH (0xFF fill)</B> - fill unused bytes of an option ROM with 0xFF instead of
 	0x00.</LI>
 <LI><B>Linker Script</B> - the .lkr file that says where code and data go (see
@@ -171,6 +178,73 @@ directives, are described in <A HREF="asm_ref.html">Appendix A</A>.
 <p>When every file assembles without errors, the linker combines the .obj files,
 places their code and data as the linker script says, and writes the Output Name.
 The linker script commands are described in <A HREF="linker_ref.html">Appendix B</A>.
+
+<h2><a name="ide_debugging">Debugging</a></h2>
+<p>The IDE can stop the emulated CPU at a line of your source, step through it a line
+at a time, and show registers, the stack and the values of your variables.
+
+<h3>Setting up</h3>
+<OL>
+<LI>In <B>Project Settings</B>, turn on <B>Generate Debug Info</B> on both the
+	Assembler and Linker pages.</LI>
+<LI>Build the project.  The Build pane reports "Loaded debug information for N source
+	lines".  <B>Debug &gt; Reload Debug Info</B> loads it again by hand.</LI>
+<LI>Load the program into the emulation the usual way (for example with the project's
+	auto-load option) so the code in memory matches the build.</LI>
+</OL>
+
+<h3>Breakpoints</h3>
+<p>Click in the narrow margin to the left of a source line, or put the cursor on the
+line and press <B>F9</B> (<B>Debug &gt; Toggle Breakpoint</B>).  A red dot marks the
+breakpoint.  A breakpoint set on a line with no code (a comment or a label on its own)
+moves to the next line that has code.  <B>Debug &gt; Clear All Breakpoints</B> removes
+them all.  The source file must be saved before it can have breakpoints.
+
+<h3>Running and stepping</h3>
+<UL>
+<LI><B>Start / Continue (F5)</B> - start watching the CPU and let it run until it
+	reaches a breakpoint.  Then run your program in the emulation as usual.</LI>
+<LI><B>Break (F6)</B> - stop the CPU wherever it is.  If that is outside your
+	program (in ROM, for example), the Debug tab says there is no source for the
+	address.</LI>
+<LI><B>Step Into (F11)</B> - run to the next source line, following a CALL into
+	the routine it calls when that routine has debug information.</LI>
+<LI><B>Step Over (F10)</B> - run to the next source line in the current routine,
+	running any CALL on this line to its end.</LI>
+<LI><B>Step Out (Shift+F11)</B> - run until the current routine returns, then stop
+	at the next source line.</LI>
+<LI><B>Run to Cursor (Ctrl+F10)</B> - run until the line with the cursor (or the
+	next line with code after it).  A breakpoint reached first stops the CPU
+	there.</LI>
+<LI><B>Stop Debugging (Shift+F5)</B> - stop watching the CPU and let the program
+	carry on.</LI>
+</UL>
+<p>When the CPU stops, the IDE opens the source file, puts the cursor on the line, and
+marks it with a yellow arrow in the margin.  The arrow is the line about to run.  Only
+your program's lines count as steps, so stepping runs straight through ROM routines
+and interrupts.  On a Mac, the function keys may need the <B>fn</B> key, and F11 may
+be taken by the system; the Debug menu has every command.
+
+<h3>Debug tab</h3>
+<p>While stopped, the Debug tab shows why and where the CPU stopped (with the nearest
+label), the registers and flags, the byte at (HL), the source line, and the top six
+words of the stack.  Stack words that are addresses in your program are shown with
+their label or file and line, so return addresses show where each CALL came from.
+
+<h3>Watch tab</h3>
+<p>Type one expression per line in the left pane; the right pane shows each value,
+updated whenever the CPU stops.  Lines starting with ; are comments.
+<pre>
+    NAME[+n|-n][,format]
+</pre>
+<p><B>NAME</B> is a label or equate from your program, a register (A, B, C, D, E, H,
+L, BC, DE, HL, SP or PC), or an address such as 0E000H, $E000, 0xE000 or 57344.
+<B>format</B> is <B>b</B> for a byte (the default), <B>w</B> for a 16-bit word,
+<B>s</B> for a string up to a zero byte, or a number of bytes to show in hex.  For
+example, <code>BUFFER+2,8</code> shows the 8 bytes starting 2 bytes into BUFFER.
+
+<p>Breakpoints and watch expressions are saved with the project in a .dbs file and
+come back when the project is opened again.
 
 </BODY>
 </HTML>

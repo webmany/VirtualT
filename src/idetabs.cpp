@@ -657,6 +657,9 @@ int Fl_Ide_Tabs::handle(int e)
 				pW->hide();
 			if (value() != NULL)
 				value()->show();
+			// Tell the owner a different tab is showing
+			if (callback() != default_callback)
+				do_callback();
 		}
 
 		return ret;

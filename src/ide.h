@@ -31,6 +31,7 @@
 #ifndef _IDE_H_
 #define _IDE_H_
 
+#include "idedebug.h"
 #include <FL/Fl.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Double_Window.H>
@@ -231,6 +232,26 @@ public:
 	void			Stdout(const char *msg);
 	int				ProjectDirty(void);
 	void			ErrorReport(int lineNo, char* pFilename);
+	void			ShowSourceLine(const char* file, int lineNo);
+
+	// Source level debugging
+	int				LoadDebugInfo(int report = TRUE);
+	MString			DebugSessionPath(void);
+	void			DebugContinue(void);
+	void			DebugBreak(void);
+	void			DebugStop(void);
+	void			DebugStep(int mode);
+	void			DebugRunToCursor(void);
+	void			DebugToggleBreakpoint(void);
+	void			DebugClearBreakpoints(void);
+	void			DebugStopped(void);
+	void			DebugMarginClick(My_Text_Display* pDisp, int line);
+	int				DebugMarginInfo(My_Text_Display* pDisp, int line);
+	void			UpdateDebugTabs(void);
+	void			UpdateWatch(void);
+	void			RepaintWatch(void);
+	void			RedrawEditors(void);
+	VT_IdeDebug		m_Debug;
 	int				SpliterHeight(void) { return m_ProjWindow->h(); }
 	int				SpliterWidth(void) { return m_ProjWindow->w(); }
 
@@ -261,6 +282,12 @@ protected:
 	My_Text_Buffer*				m_BuildTextBuf;
 	Fl_Group*					m_DebugTab;
 	Fl_Group*					m_WatchTab;
+	My_Text_Display*			m_DebugDisp;
+	My_Text_Buffer*				m_DebugBuf;
+	class Fl_Text_Editor*		m_WatchEdit;
+	class Fl_Text_Buffer*		m_WatchBuf;
+	class Fl_Text_Display*		m_WatchDisp;
+	class Fl_Text_Buffer*		m_WatchValBuf;
 	Flu_Tree_Browser::Node*		m_Node;
 	VT_Project*					m_ActivePrj;
 	MString						m_LastDir;

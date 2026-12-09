@@ -5264,6 +5264,14 @@ void VTAssembler::Parse(MString filename)
 			outfile = temp + (char *) ".obj";
 			CreateObjFile(outfile, filename);
 
+			// Generate source line debug information if requested.  This
+			// must follow CreateObjFile, which numbers the ELF sections.
+			outfile = temp + (char *) ".adb";
+			if (m_AsmOptions.Find((char *) "-g") >= 0)
+				CreateDebugInfo(outfile);
+			else
+				remove((const char *) outfile);
+
 			// Generate a hex file if requested
 			outfile = temp + (char *) ".hex";
 			CreateHex(outfile);
@@ -5273,6 +5281,121 @@ void VTAssembler::Parse(MString filename)
 			CreateVerilog(outfile);
 		}
 	}
+}
+
+/*
+============================================================================
+Returns the ELF section index of the address range of pSeg that holds
+address, or -1.  Valid once CreateObjFile has numbered the sections.
+============================================================================
+*/
+int VTAssembler::RangeSectionIndex(CSegment* pSeg, unsigned int address)
+{
+	AddrRange*	pRange;
+
+	for (pRange = pSeg->m_UsedAddr; pRange != NULL; pRange = pRange->pNext)
+	{
+		if (pRange->length != 0 && address >= pRange->address &&
+			address < pRange->address + pRange->length)
+		{
+			return pRange->shidx;
+		}
+	}
+	return -1;
+}
+
+/*
+============================================================================
+Writes the assembler debug information (.adb) for the IDE's source level
+debugger: the source file and line of each instruction and the value of
+each label, by ELF section index and offset within the section's segment.
+The linker turns these into absolute addresses in the output's .dbg file.
+
+	VTADB 1
+	FILE <index> <path>
+	LINE <section> <offset hex> <file index> <line>
+	SYM <section> <value hex> <name>		(section 0 = absolute value)
+============================================================================
+*/
+void VTAssembler::CreateDebugInfo(const char *filename)
+{
+	FILE*			fd;
+	POSITION		pos, symPos;
+	MString			key, symKey;
+	CSegment*		pSeg;
+	CModule*		pMod;
+	CSymbol*		pSym;
+	CInstruction*	pInst;
+	int				c, count, shidx;
+
+	if ((fd = fopen(filename, "wb")) == NULL)
+		return;
+
+	fprintf(fd, "VTADB 1\n");
+
+	// Source files (the main file and any #include files)
+	count = m_Filenames.GetSize();
+	for (c = 0; c < count; c++)
+	{
+		MString path = m_Filenames[c];
+		if (path.GetLength() > 0 && path[0] != '/' && !(path.GetLength() > 1 && path[1] == ':'))
+			path = m_FileDir + path;
+		fprintf(fd, "FILE %d %s\n", c, (const char *) path);
+	}
+
+	// Source line of each instruction or data item that emits bytes
+	pos = m_Segments.GetStartPosition();
+	while (pos != NULL)
+	{
+		m_Segments.GetNextAssoc(pos, key, (VTObject *&) pSeg);
+		count = pSeg->m_Instructions->GetSize();
+		for (c = 0; c < count; c++)
+		{
+			pInst = (CInstruction *) pSeg->m_Instructions->GetAt(c);
+			if (pInst->m_Bytes <= 0 || pInst->m_Line < 0)
+				continue;
+			if ((shidx = RangeSectionIndex(pSeg, pInst->m_Address)) < 0)
+				continue;
+			fprintf(fd, "LINE %d %X %d %ld\n", shidx, pInst->m_Address,
+				pInst->m_FileIndex, pInst->m_Line);
+		}
+	}
+
+	// Labels and equates of every module
+	pos = m_Modules.GetStartPosition();
+	while (pos != NULL)
+	{
+		m_Modules.GetNextAssoc(pos, key, (VTObject *&) pMod);
+		if (pMod->m_Symbols == NULL)
+			continue;
+		symPos = pMod->m_Symbols->GetStartPosition();
+		while (symPos != NULL)
+		{
+			pMod->m_Symbols->GetNextAssoc(symPos, symKey, (VTObject *&) pSym);
+			if (pSym->m_Value < 0 || !(pSym->m_SymType & SYM_HASVALUE))
+				continue;
+			int type = pSym->m_SymType & 0xFF;
+			if (type == SYM_LABEL && pSym->m_Segment != NULL)
+			{
+				if (pSym->m_Segment->m_Type == ASEG)
+					shidx = 0;
+				else if ((shidx = RangeSectionIndex(pSym->m_Segment, pSym->m_Value)) < 0)
+				{
+					// A label just past the last byte of a range (such as an
+					// end-of-code label) belongs to the range it follows
+					if ((shidx = RangeSectionIndex(pSym->m_Segment, pSym->m_Value - 1)) < 0)
+						continue;
+				}
+			}
+			else if (type == SYM_EQUATE || type == SYM_SET)
+				shidx = 0;
+			else
+				continue;
+			fprintf(fd, "SYM %d %lX %s\n", shidx, pSym->m_Value, (const char *) pSym->m_Name);
+		}
+	}
+
+	fclose(fd);
 }
 
 /*

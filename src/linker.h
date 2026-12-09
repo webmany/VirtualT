@@ -389,6 +389,7 @@ private:
 	MString				MakeTitle(const MString& path);
 	int					GenerateOutputFile(void);
 	int					GenerateMapFile(void);
+	int					GenerateDebugInfo(void);
 	int					BackAnnotateListingFiles(void);
 	int					CreateQuintuple(FILE* fd, unsigned long& ascii85, int& lineNo, 
 							int& dataCount, int& lastDataFilePos, int& lineCount, int& checksum);

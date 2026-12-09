@@ -30,6 +30,7 @@
 #include <FL/Fl.H>
 #include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Text_Editor.H>
+#include <FL/Fl_Text_Display.H>
 //#include <FL/Fl_Text_Buffer.H>
 #include "FLU/Flu_Tree_Browser.h"
 #include "FLU/flu_pixmaps.h"
@@ -115,6 +116,26 @@ Define function prototypes for callbacks
 */
 void setMonitorWindow(Fl_Window* pWin);
 void close_ide_cb(Fl_Widget* w, void*);
+// Debug menu callbacks
+void cb_ide_debug_continue(Fl_Widget* w, void*);
+void cb_ide_debug_break(Fl_Widget* w, void*);
+void cb_ide_debug_stop(Fl_Widget* w, void*);
+void cb_ide_debug_step_into(Fl_Widget* w, void*);
+void cb_ide_debug_step_over(Fl_Widget* w, void*);
+void cb_ide_debug_step_out(Fl_Widget* w, void*);
+void cb_ide_debug_run_to_cursor(Fl_Widget* w, void*);
+void cb_ide_debug_toggle_bp(Fl_Widget* w, void*);
+void cb_ide_debug_clear_bps(Fl_Widget* w, void*);
+void cb_ide_debug_reload(Fl_Widget* w, void*);
+static void cb_debug_stopped(void* pOpaque);
+static void cb_ide_output_tabs(Fl_Widget* w, void* pOpaque);
+static void cb_watch_repaint(void* pOpaque);
+static void cb_watch_modified(int pos, int nInserted, int nDeleted, int nRestyled,
+	const char* deletedText, void* cbArg);
+static int ide_margin_info(My_Text_Display* pDisp, int line, void* pOpaque);
+static const char* gWatchHelp = "; Watch: a label, register or address per line,\n"
+	"; with an optional format: NAME[+n][,b|w|s|count]\n";
+static void ide_margin_click(My_Text_Display* pDisp, int line, void* pOpaque);
 void cb_help(Fl_Widget* w, void*);
 void cb_about(Fl_Widget* w, void*);
 void cb_lcd_display(Fl_Widget* w, void*);
@@ -201,9 +222,18 @@ Fl_Menu_Item gIde_menuitems[] = {
 	{ "Clean",				0,		cb_clean_project, 0, FL_MENU_DIVIDER },
 	{ "Settings",			0,		cb_project_settings, 0, 0 },
 	{ 0 },
-//  { "&Debug", 0, 0, 0, FL_SUBMENU },
-//	{ "Laptop Display",			0,		cb_lcd_display, 0, 0 },
-//	{ 0 },
+  { "&Debug", 0, 0, 0, FL_SUBMENU },
+	{ "Start / Continue",		FL_F + 5,				cb_ide_debug_continue, 0, 0 },
+	{ "Break",					FL_F + 6,				cb_ide_debug_break, 0, 0 },
+	{ "Stop Debugging",			FL_SHIFT + FL_F + 5,	cb_ide_debug_stop, 0, FL_MENU_DIVIDER },
+	{ "Step Into",				FL_F + 11,				cb_ide_debug_step_into, 0, 0 },
+	{ "Step Over",				FL_F + 10,				cb_ide_debug_step_over, 0, 0 },
+	{ "Step Out",				FL_SHIFT + FL_F + 11,	cb_ide_debug_step_out, 0, 0 },
+	{ "Run to Cursor",			FL_CTRL + FL_F + 10,	cb_ide_debug_run_to_cursor, 0, FL_MENU_DIVIDER },
+	{ "Toggle Breakpoint",		FL_F + 9,				cb_ide_debug_toggle_bp, 0, 0 },
+	{ "Clear All Breakpoints",	FL_CTRL + FL_SHIFT + FL_F + 9,	cb_ide_debug_clear_bps, 0, FL_MENU_DIVIDER },
+	{ "Reload Debug Info",		0,						cb_ide_debug_reload, 0, 0 },
+	{ 0 },
   { "&Tools", 0, 0, 0, FL_SUBMENU },
 	{ "CPU Registers",         0, cb_CpuRegs },
 	{ "Disassembler",          0, disassembler_cb },
@@ -1469,6 +1499,7 @@ VT_Ide::VT_Ide(int x, int y, int w, int h, const char *title)
 	// Create a tab control
 //	m_Tabs = new Fl_Ide_Tabs(0, 1, w, 75-MENU_HEIGHT+3);
 	m_Tabs = new Fl_Ide_Tabs(0, 1, w, 75);
+	m_Tabs->callback(cb_ide_output_tabs, this);
 	m_Tabs->selection_color(fl_rgb_color(253, 252, 251));
 
 	/*
@@ -1517,23 +1548,20 @@ VT_Ide::VT_Ide(int x, int y, int w, int h, const char *title)
 	m_DebugTab->selection_color(FL_LIGHT2);
 	m_DebugTab->color(background_color);
 
-	My_Text_Display* md = new My_Text_Display(0, 0, w-3, 75-22);
-	md->box(FL_DOWN_BOX);
-	md->textcolor(hl_plain);
-	md->color(background_color);
-	md->selection_color(FL_DARK_BLUE);
-	md->blink_enable(0);
-
-	// Create a Text Buffer for the Text Editor to work with
-	My_Text_Buffer *tb = new My_Text_Buffer();
-	md->buffer(tb);
-
-	// Show the Disassembling text to indicate activity
+	// The debugger's stop location, registers and stack
+	m_DebugDisp = new My_Text_Display(0, 0, w-3, 75-22);
+	m_DebugDisp->box(FL_DOWN_BOX);
+	m_DebugDisp->textcolor(hl_plain);
+	m_DebugDisp->color(background_color);
+	m_DebugDisp->selection_color(FL_DARK_BLUE);
+	m_DebugDisp->blink_enable(0);
+	m_DebugBuf = new My_Text_Buffer();
+	m_DebugDisp->buffer(m_DebugBuf);
 	if (text_size == 0)
 		text_size = 12;
-	md->textfont(FL_COURIER);
-	md->textsize(text_size);
-	md->end();
+	m_DebugDisp->textfont(FL_COURIER);
+	m_DebugDisp->textsize(text_size);
+	m_DebugDisp->end();
 	m_DebugTab->end();
 
 	m_Tabs->insert(*m_DebugTab,1);
@@ -1541,7 +1569,7 @@ VT_Ide::VT_Ide(int x, int y, int w, int h, const char *title)
 	
 	/*
 	====================
-	Create watch tab
+	Create watch tab: watch expressions on the left, their values on the right
 	====================
 	*/
 	m_WatchTab = new Fl_Group(2, 0, w-3, 75-22, " Watch ");
@@ -1549,70 +1577,42 @@ VT_Ide::VT_Ide(int x, int y, int w, int h, const char *title)
 	m_WatchTab->selection_color(FL_LIGHT2);
 	m_WatchTab->color(background_color);
 
-	// Create tiled window for auto and watch variables
-	Fl_Tile* tile2 = new Fl_Tile(2, 0,w,75-22);
+	int watchW = 320;
+	// FLTK's own text widgets: My_Text_Display only draws properly at x=0 and
+	// doesn't repaint when its tab is shown again
+	m_WatchEdit = new Fl_Text_Editor(0, 0, watchW, 75-22);
+	m_WatchEdit->box(FL_DOWN_BOX);
+	m_WatchEdit->textcolor(hl_plain);
+	m_WatchEdit->color(background_color);
+	m_WatchEdit->selection_color(fl_color_average(FL_DARK_BLUE, FL_WHITE, .85f));
+	m_WatchEdit->cursor_color(hl_plain);
+	m_WatchBuf = new Fl_Text_Buffer();
+	m_WatchEdit->buffer(m_WatchBuf);
+	m_WatchEdit->textfont(FL_COURIER);
+	m_WatchEdit->textsize(text_size);
+	m_WatchEdit->end();
+	m_WatchBuf->add_modify_callback(cb_watch_modified, this);
 
-	Fl_Box* box0 = new Fl_Box(2, 0,w/2-2,75-22,"1");
-	box0->box(FL_DOWN_BOX);
-	box0->color(background_color);
-	box0->labelcolor(hl_plain);
-	box0->labelsize(36);
-	box0->align(FL_ALIGN_CLIP);
-
-	// Create a text display for this pane
-
-	md = new My_Text_Display(0, 0, w-3, 75-22);
-	md->box(FL_DOWN_BOX);
-	md->textcolor(hl_plain);
-	md->color(background_color);
-	md->selection_color(FL_DARK_BLUE);
-	md->blink_enable(0);
-	// Create a Text Buffer for the Text Editor to work with
-	tb = new My_Text_Buffer();
-	md->buffer(tb);
-
-	// Show the Disassembling text to indicate activity
-	if (text_size == 0)
-		text_size = 12;
-	md->textfont(FL_COURIER);
-	md->textsize(text_size);
-	md->end();
-
-
-	Fl_Box* box1 = new Fl_Box(w/2, 0,w/2,75-22,"2");
-	box1->box(FL_DOWN_BOX);
-	box1->color(background_color);
-	box1->labelcolor(hl_plain);
-	box1->labelsize(36);
-	box1->align(FL_ALIGN_CLIP);
-	// Create a text display for this pane
-	md = new My_Text_Display(0, 0, w-3, 75-22);
-	md->box(FL_DOWN_BOX);
-	md->textcolor(hl_plain);
-	md->color(background_color);
-	md->selection_color(FL_DARK_BLUE);
-	md->blink_enable(0);
-
-	// Create a Text Buffer for the Text Editor to work with
-	tb = new My_Text_Buffer();
-	md->buffer(tb);
-
-	// Show the Disassembling text to indicate activity
-	if (text_size == 0)
-		text_size = 12;
-	md->textfont(FL_COURIER);
-	md->textsize(text_size);
-	md->end();
-
-	box0->show();
-	box1->show();
-	Fl_Box* r2 = new Fl_Box(0,0,w,75-22);
-	tile2->resizable(r2);
-	tile2->end();
-	m_WatchTab->resizable(tile2);
+	m_WatchDisp = new Fl_Text_Display(watchW, 0, w-3-watchW, 75-22);
+	m_WatchDisp->box(FL_DOWN_BOX);
+	m_WatchDisp->textcolor(hl_plain);
+	m_WatchDisp->color(background_color);
+	m_WatchDisp->selection_color(FL_DARK_BLUE);
+	m_WatchValBuf = new Fl_Text_Buffer();
+	m_WatchDisp->buffer(m_WatchValBuf);
+	m_WatchDisp->textfont(FL_COURIER);
+	m_WatchDisp->textsize(text_size);
+	m_WatchDisp->end();
+	m_WatchTab->resizable(m_WatchDisp);
 	m_WatchTab->end();
 	m_Tabs->insert(*m_WatchTab,2);
 	m_Tabs->resizable(m_WatchTab);
+
+	// Connect the debugger
+	m_Debug.m_pStopFunc = cb_debug_stopped;
+	m_Debug.m_pStopOpaque = this;
+	m_WatchBuf->text(gWatchHelp);
+	UpdateDebugTabs();
 
 	m_Tabs->end();
 	m_TabWindow->resizable(m_Tabs);
@@ -1660,6 +1660,7 @@ VT_Ide::VT_Ide(int x, int y, int w, int h, const char *title)
 	gRootpath = path;
 
 	m_FindSelWindow = NULL;
+	m_LastFind = LAST_FIND_DLG;
 	m_FindSelStart = m_FindSelEnd = 0;
 
 	// Watch open files for changes made outside the IDE
@@ -1720,6 +1721,7 @@ void VT_Ide::CheckFilesChanged(void)
 
 VT_Ide::~VT_Ide()
 {
+	Fl::remove_timeout(cb_watch_repaint, this);
 	Fl::remove_timeout(cb_check_files, this);
 	m_EditTabs->clear();
 
@@ -2407,16 +2409,23 @@ void VT_Ide::FindNext(void)
 	{
 		// Ensure there is a search string 
 		pFind = m_pFindDlg->m_pFind->value();
-		if (pFind[0] == '\0' && m_Search == NULL)
+		if (pFind[0] == '\0')
 		{
-			m_pFindDlg->m_pFindDlg->show();
-			m_pFindDlg->m_pFind->take_focus();
-			return;
+			// Nothing to search for yet: ask for it
+			if (m_Search.GetLength() == 0)
+			{
+				m_pFindDlg->m_pFindDlg->show();
+				m_pFindDlg->m_pFind->take_focus();
+				return;
+			}
+			pFind = (const char *) m_Search;
 		}
-
-		// Find the text
-		m_Search = pFind;
-		SaveFindHistory(m_pFindDlg->m_pFind, pFind);
+		else
+		{
+			// Find the text
+			m_Search = pFind;
+			SaveFindHistory(m_pFindDlg->m_pFind, pFind);
+		}
 	}
 
 	if (!mw->ForwardSearch(m_Search, m_pFindDlg->m_pMatchCase->value(),
@@ -2479,16 +2488,23 @@ void VT_Ide::FindPrev(void)
 	{
 		// Ensure there is a search string 
 		pFind = m_pFindDlg->m_pFind->value();
-		if (pFind[0] == '\0' && m_Search == NULL)
+		if (pFind[0] == '\0')
 		{
-			m_pFindDlg->m_pFindDlg->show();
-			m_pFindDlg->m_pFind->take_focus();
-			return;
+			// Nothing to search for yet: ask for it
+			if (m_Search.GetLength() == 0)
+			{
+				m_pFindDlg->m_pFindDlg->show();
+				m_pFindDlg->m_pFind->take_focus();
+				return;
+			}
+			pFind = (const char *) m_Search;
 		}
-
-		// Find the text
-		m_Search = pFind;
-		SaveFindHistory(m_pFindDlg->m_pFind, pFind);
+		else
+		{
+			// Find the text
+			m_Search = pFind;
+			SaveFindHistory(m_pFindDlg->m_pFind, pFind);
+		}
 	}
 
 	if (!mw->BackwardSearch(m_Search, m_pFindDlg->m_pMatchCase->value(),
@@ -2986,6 +3002,14 @@ void VT_Ide::OpenProject(const char *filename)
 		// Now open the project files
 		ReadProjectIdeSettings();
 		gRootpath = m_ActivePrj->m_RootPath;
+
+		// Breakpoints, watch expressions and debug info from the last build
+		m_Debug.Detach();
+		m_Debug.LoadSession((const char *) DebugSessionPath());
+		m_WatchBuf->text(m_Debug.m_Watch.empty() ? gWatchHelp : m_Debug.m_Watch.c_str());
+		LoadDebugInfo(FALSE);
+		UpdateDebugTabs();
+		RedrawEditors();
 		m_LastDir = gRootpath;
 	}
 	else
@@ -3012,6 +3036,12 @@ void VT_Ide::SaveProjectIdeSettings()
 	// Check if m_ActiveProj is valid
 	if (m_ActivePrj == NULL)
 		return;
+
+	// Save breakpoints and watch expressions
+	char* pWatch = m_WatchBuf->text();
+	m_Debug.m_Watch = pWatch;
+	free(pWatch);
+	m_Debug.SaveSession((const char *) DebugSessionPath());
 
 	// Create the path
 	sprintf(fullPath, "%s/%s.ide", (const char *) m_ActivePrj->m_RootPath,
@@ -4198,6 +4228,7 @@ Fl_Multi_Edit_Window* VT_Ide::NewEditWindow(const MString& title, const MString&
     mw->box(FL_DOWN_FRAME);
 	mw->selection_color(fl_color_average(FL_DARK_BLUE, FL_WHITE, .85f));
     mw->utility_margin_color(20, fl_rgb_color(253, 252, 251));
+	mw->register_margin(ide_margin_info, ide_margin_click, this);
     mw->show();
 //    m_EditTabs->value(mw);
 
@@ -4455,6 +4486,9 @@ void VT_Ide::BuildProject(void)
 			temp.Format("Success, code size=%d, data size=%d\n",
 				linker->TotalCodeSpace(), linker->TotalDataSpace());
 			m_BuildTextBuf->append((const char *) temp);
+
+			// Load the new source line debug information, if any
+			LoadDebugInfo(TRUE);
 
 			// Check if we generated a MAP file and the MAP file is opened
 
@@ -4798,3 +4832,349 @@ VT_FindDlg::VT_FindDlg(class VT_Ide* pParent)
 	m_pParent = pParent;
 }
 
+
+/*
+=============================================================================
+Source level debugging.  The linker writes <output>.dbg when the project's
+Generate Debug Info options are on; it maps addresses to source lines.
+=============================================================================
+*/
+MString VT_Ide::DebugSessionPath(void)
+{
+	MString path;
+	if (m_ActivePrj != NULL)
+		path.Format("%s/%s.dbs", (const char *) m_ActivePrj->m_RootPath,
+			(const char *) m_ActivePrj->m_Name);
+	return path;
+}
+
+int VT_Ide::LoadDebugInfo(int report)
+{
+	MString		msg;
+
+	if (m_ActivePrj == NULL)
+		return 0;
+
+	MString output = m_ActivePrj->Expand(m_ActivePrj->m_OutputName);
+	int dot = output.ReverseFind('.');
+	MString dbgPath = m_ActivePrj->m_RootPath + (char *) "/" +
+		(dot >= 0 ? output.Left(dot) : output) + (char *) ".dbg";
+
+	struct stat st;
+	int lines = 0;
+	if (stat((const char *) dbgPath, &st) == 0)
+		lines = m_Debug.Load((const char *) dbgPath);
+	else
+		m_Debug.Unload();
+
+	if (report && lines > 0)
+	{
+		msg.Format("Loaded debug information for %d source lines\n", lines);
+		m_BuildTextBuf->append((const char *) msg);
+	}
+	UpdateDebugTabs();
+	RedrawEditors();
+	return lines;
+}
+
+void VT_Ide::RedrawEditors(void)
+{
+	if (m_EditTabs == NULL)
+		return;
+	for (int c = 0; c < m_EditTabs->children(); c++)
+		m_EditTabs->child(c)->redraw();
+}
+
+/* Opens a file (if needed) and puts the cursor on a line, scrolled into view */
+void VT_Ide::ShowSourceLine(const char* file, int lineNo)
+{
+	MString path = (char *) file;
+	ErrorReport(lineNo, (char *) (const char *) path);
+}
+
+void VT_Ide::DebugContinue(void)
+{
+	if (!m_Debug.Loaded())
+		LoadDebugInfo(FALSE);
+	m_Debug.Continue();
+	UpdateDebugTabs();
+	RedrawEditors();
+}
+
+void VT_Ide::DebugBreak(void)
+{
+	m_Debug.Break();
+	UpdateDebugTabs();
+}
+
+void VT_Ide::DebugStop(void)
+{
+	m_Debug.Detach();
+	UpdateDebugTabs();
+	RedrawEditors();
+}
+
+void VT_Ide::DebugStep(int mode)
+{
+	if (!m_Debug.Loaded())
+		LoadDebugInfo(FALSE);
+	m_Debug.Step(mode);
+	UpdateDebugTabs();
+	RedrawEditors();
+}
+
+void VT_Ide::DebugRunToCursor(void)
+{
+	Fl_Multi_Edit_Window* mw = (Fl_Multi_Edit_Window *) m_EditTabs->value();
+	if (mw == NULL || mw->Filename() == "")
+		return;
+	if (!m_Debug.Loaded())
+		LoadDebugInfo(FALSE);
+
+	int line = mw->buffer()->count_lines(0, mw->insert_position()) + 1;
+	std::string path = VT_IdeDebug::Normalize((const char *) mw->Filename());
+	int addr = m_Debug.AddressForLine(path, line);
+	if (addr < 0)
+	{
+		int next = m_Debug.NextCodeLine(path, line);
+		if (next > 0)
+			addr = m_Debug.AddressForLine(path, next);
+	}
+	if (addr < 0)
+	{
+		fl_alert("There is no code at or after this line in the debug information.\n"
+			"Build the project with Generate Debug Info on.");
+		return;
+	}
+	m_Debug.RunTo(addr);
+	UpdateDebugTabs();
+	RedrawEditors();
+}
+
+void VT_Ide::DebugToggleBreakpoint(void)
+{
+	Fl_Multi_Edit_Window* mw = (Fl_Multi_Edit_Window *) m_EditTabs->value();
+	if (mw == NULL)
+		return;
+	DebugMarginClick(mw, mw->buffer()->count_lines(0, mw->insert_position()) + 1);
+}
+
+void VT_Ide::DebugClearBreakpoints(void)
+{
+	m_Debug.ClearBreakpoints();
+	RedrawEditors();
+	UpdateDebugTabs();
+}
+
+void VT_Ide::DebugMarginClick(My_Text_Display* pDisp, int line)
+{
+	Fl_Multi_Edit_Window* mw = (Fl_Multi_Edit_Window *) pDisp;
+	if (mw->Filename() == "")
+	{
+		fl_alert("Save the file before setting a breakpoint in it.");
+		return;
+	}
+	m_Debug.ToggleBreakpoint((const char *) mw->Filename(), line);
+	mw->redraw();
+	UpdateDebugTabs();
+}
+
+int VT_Ide::DebugMarginInfo(My_Text_Display* pDisp, int line)
+{
+	Fl_Multi_Edit_Window* mw = (Fl_Multi_Edit_Window *) pDisp;
+	int marks = 0;
+
+	if (mw->Filename() == "")
+		return 0;
+	if (m_Debug.BreakpointCount() > 0 && m_Debug.HasBreakpoint((const char *) mw->Filename(), line))
+		marks |= MARGIN_MARK_BREAKPOINT;
+	if (m_Debug.IsCurrentLine((const char *) mw->Filename(), line))
+		marks |= MARGIN_MARK_CURRENT;
+	return marks;
+}
+
+/* Called by the debugger, from the emulation loop, when the CPU stops */
+void VT_Ide::DebugStopped(void)
+{
+	if (!m_Debug.CurrentFile().empty())
+		ShowSourceLine(m_Debug.CurrentFile().c_str(), m_Debug.CurrentLine());
+	if (m_Tabs->value() == m_BuildTab)
+		m_Tabs->value(m_DebugTab);
+	UpdateDebugTabs();
+	RedrawEditors();
+	m_EditTabs->redraw();
+	m_Tabs->redraw();
+	show();
+}
+
+/* Reads one line of a source file for the Debug tab */
+static std::string read_source_line(const std::string& file, int lineNo)
+{
+	FILE*	fd;
+	char	line[512];
+	int		n = 0;
+	std::string text;
+
+	if ((fd = fopen(file.c_str(), "rb")) == NULL)
+		return text;
+	while (fgets(line, sizeof(line), fd) != NULL)
+	{
+		if (++n == lineNo)
+		{
+			line[strcspn(line, "\r\n")] = '\0';
+			for (char* p = line; *p; p++)
+				if (*p == '\t')
+					*p = ' ';
+			text = line;
+			break;
+		}
+	}
+	fclose(fd);
+	return text;
+}
+
+void VT_Ide::UpdateDebugTabs(void)
+{
+	std::string	text = m_Debug.StatusText() + "\n";
+
+	if (m_Debug.Stopped())
+	{
+		char	str[256];
+		text += m_Debug.RegisterText() + "\n";
+		if (!m_Debug.CurrentFile().empty())
+		{
+			snprintf(str, sizeof(str), "%5d: ", m_Debug.CurrentLine());
+			text += str + read_source_line(m_Debug.CurrentFile(), m_Debug.CurrentLine()) + "\n";
+		}
+
+		// The top of the stack, with labels for return addresses
+		int sp = m_Debug.StackPointer();
+		text += "Stack:";
+		for (int i = 0; i < 6; i++)
+		{
+			int v = get_memory16((unsigned short) (sp + i * 2));
+			std::string label = m_Debug.SymbolAt(v);
+			std::string file;
+			int line;
+			if (label.empty() && m_Debug.LineForAddress(v, file, line))
+			{
+				// A return address: name the line after the CALL
+				const char* pName = strrchr(file.c_str(), '/');
+				snprintf(str, sizeof(str), " %04X(%s:%d)", v, pName ? pName + 1 : file.c_str(), line);
+			}
+			else if (!label.empty())
+				snprintf(str, sizeof(str), " %04X(%s)", v, label.c_str());
+			else
+				snprintf(str, sizeof(str), " %04X", v);
+			text += str;
+		}
+		text += "\n";
+	}
+	if (m_Debug.BreakpointCount() > 0)
+	{
+		char str[64];
+		snprintf(str, sizeof(str), "%d breakpoint%s set\n", m_Debug.BreakpointCount(),
+			m_Debug.BreakpointCount() == 1 ? "" : "s");
+		text += str;
+	}
+	m_DebugBuf->text(text.c_str());
+	UpdateWatch();
+}
+
+void VT_Ide::UpdateWatch(void)
+{
+	char*		pText = m_WatchBuf->text();
+	std::string	watch = pText, values;
+	free(pText);
+
+	size_t start = 0;
+	while (start <= watch.size())
+	{
+		size_t end = watch.find('\n', start);
+		if (end == std::string::npos)
+			end = watch.size();
+		std::string expr = watch.substr(start, end - start);
+		size_t first = expr.find_first_not_of(" \t\r");
+		if (first != std::string::npos && expr[first] != ';')
+		{
+			size_t last = expr.find_last_not_of(" \t\r");
+			values += expr.substr(first, last - first + 1) + " = " + m_Debug.EvaluateWatch(expr);
+		}
+		values += "\n";
+		if (end == watch.size())
+			break;
+		start = end + 1;
+	}
+	m_WatchValBuf->text(values.c_str());
+	m_WatchValBuf->unselect();
+	// Something in the output tabs window paints a gray strip over the top
+	// of the values pane on a full redraw; repaint the pane just after that
+	Fl::remove_timeout(cb_watch_repaint, this);
+	Fl::add_timeout(0.05, cb_watch_repaint, this);
+
+	m_WatchDisp->redraw();
+}
+
+/*
+=============================================================================
+Debug menu, margin and debugger callbacks
+=============================================================================
+*/
+void cb_ide_debug_continue(Fl_Widget* w, void*)		{ if (gpIde) gpIde->DebugContinue(); }
+void cb_ide_debug_break(Fl_Widget* w, void*)		{ if (gpIde) gpIde->DebugBreak(); }
+void cb_ide_debug_stop(Fl_Widget* w, void*)			{ if (gpIde) gpIde->DebugStop(); }
+void cb_ide_debug_step_into(Fl_Widget* w, void*)	{ if (gpIde) gpIde->DebugStep(VT_IdeDebug::STEP_INTO); }
+void cb_ide_debug_step_over(Fl_Widget* w, void*)	{ if (gpIde) gpIde->DebugStep(VT_IdeDebug::STEP_OVER); }
+void cb_ide_debug_step_out(Fl_Widget* w, void*)		{ if (gpIde) gpIde->DebugStep(VT_IdeDebug::STEP_OUT); }
+void cb_ide_debug_run_to_cursor(Fl_Widget* w, void*)	{ if (gpIde) gpIde->DebugRunToCursor(); }
+void cb_ide_debug_toggle_bp(Fl_Widget* w, void*)	{ if (gpIde) gpIde->DebugToggleBreakpoint(); }
+void cb_ide_debug_clear_bps(Fl_Widget* w, void*)	{ if (gpIde) gpIde->DebugClearBreakpoints(); }
+void cb_ide_debug_reload(Fl_Widget* w, void*)
+{
+	if (gpIde && gpIde->LoadDebugInfo(TRUE) == 0)
+		fl_alert("No debug information found.  Turn on Generate Debug Info for the\n"
+			"Assembler and Linker in Project Settings, then build the project.");
+}
+
+static void cb_debug_stopped(void* pOpaque)
+{
+	((VT_Ide *) pOpaque)->DebugStopped();
+}
+
+static void cb_watch_modified(int pos, int nInserted, int nDeleted, int nRestyled,
+	const char* deletedText, void* cbArg)
+{
+	if (nInserted || nDeleted)
+		((VT_Ide *) cbArg)->UpdateWatch();
+}
+
+static int ide_margin_info(My_Text_Display* pDisp, int line, void* pOpaque)
+{
+	return ((VT_Ide *) pOpaque)->DebugMarginInfo(pDisp, line);
+}
+
+static void ide_margin_click(My_Text_Display* pDisp, int line, void* pOpaque)
+{
+	((VT_Ide *) pOpaque)->DebugMarginClick(pDisp, line);
+}
+
+/* Repaint the output tab that was just shown: other widgets can leave
+   stale drawing over the standard FLTK text widgets in the Watch tab */
+static void cb_ide_output_tabs(Fl_Widget* w, void* pOpaque)
+{
+	Fl_Ide_Tabs* pTabs = (Fl_Ide_Tabs *) w;
+	if (pTabs->value() != NULL)
+		pTabs->value()->redraw();
+	((VT_Ide *) pOpaque)->UpdateWatch();
+}
+
+static void cb_watch_repaint(void* pOpaque)
+{
+	((VT_Ide *) pOpaque)->RepaintWatch();
+}
+
+void VT_Ide::RepaintWatch(void)
+{
+	m_WatchEdit->redraw();
+	m_WatchDisp->redraw();
+}

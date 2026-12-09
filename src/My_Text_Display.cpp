@@ -173,6 +173,9 @@ My_Text_Display::My_Text_Display(int X, int Y, int W, int H,  const char* l)
 
   m_pErrorFunc = NULL;
   m_pErrorOpaque = NULL;
+  m_pMarginInfo = NULL;
+  m_pMarginClick = NULL;
+  m_pMarginOpaque = NULL;
 }
 
 /*
@@ -3027,6 +3030,98 @@ void My_Text_Display::draw(void) {
     mCursorOldY = Y;
     fl_pop_clip();
   }    
+
+  // Draw breakpoint and current line markers in the utility margin
+  if (damage() & (FL_DAMAGE_ALL | FL_DAMAGE_SCROLL | FL_DAMAGE_EXPOSE))
+    draw_margin_marks();
+}
+
+/*
+ * Returns the (1 based) line number of the text at window position y,
+ * or 0 if there is no text there.
+ */
+int My_Text_Display::line_at_y(int y)
+{
+  if (mMaxsize <= 0 || y < text_area.y)
+    return 0;
+  int visLine = (y - text_area.y) / mMaxsize;
+  if (visLine >= mNVisibleLines)
+    return 0;
+  int lineStart = mLineStarts[visLine];
+  if (lineStart == -1)
+    return 0;
+  return count_lines(0, lineStart, true) + 1;
+}
+
+/*
+ * Draws the debugger's markers in the utility margin: a red dot for a
+ * breakpoint and an arrow for the line about to execute.
+ */
+void My_Text_Display::draw_margin_marks(void)
+{
+  if (!bHasUtilityMargin || m_pMarginInfo == NULL || mMaxsize <= 0)
+    return;
+
+  int mx = text_area.x - LEFT_MARGIN - mLeftMargin + 2;
+  int mw = mLeftMargin - 2;
+  if (mw < 6)
+    return;
+
+  fl_push_clip(mx, text_area.y, mw, text_area.h);
+  int line = 0;
+  for (int visLine = 0; visLine < mNVisibleLines; visLine++)
+  {
+    int lineStart = mLineStarts[visLine];
+    int y = text_area.y + visLine * mMaxsize;
+
+    // Clear any old marker
+    fl_rectf(mx, y, mw, mMaxsize, mUtilityMarginColor);
+    if (lineStart == -1)
+      continue;
+
+    // Only the first row of a wrapped line gets a marker
+    if (line == 0)
+      line = count_lines(0, lineStart, true) + 1;
+    else if (lineStart > 0 && buffer()->character(lineStart - 1) == '\n')
+      line++;
+    else
+      continue;
+
+    int marks = m_pMarginInfo(this, line, m_pMarginOpaque);
+    int size = mMaxsize - 4;
+    if (size > mw - 4)
+      size = mw - 4;
+    if (size > 12)
+      size = 12;
+    int cx = mx + (mw - size) / 2;
+    int cy = y + (mMaxsize - size) / 2;
+    if (marks & MARGIN_MARK_BREAKPOINT)
+    {
+      fl_color(fl_rgb_color(200, 30, 30));
+      fl_pie(cx, cy, size, size, 0, 360);
+      fl_color(fl_rgb_color(120, 0, 0));
+      fl_arc(cx, cy, size, size, 0, 360);
+    }
+    if (marks & MARGIN_MARK_CURRENT)
+    {
+      // An arrow: seven points, shaft then head
+      int ax = mx + 1, aw = mw - 3, ah = size, ay = cy;
+      int px[7] = { ax, ax + aw / 2, ax + aw / 2, ax + aw, ax + aw / 2, ax + aw / 2, ax };
+      int py[7] = { ay + ah / 4, ay + ah / 4, ay, ay + ah / 2, ay + ah, ay + ah * 3 / 4, ay + ah * 3 / 4 };
+      int i;
+      fl_color(fl_rgb_color(250, 210, 40));
+      fl_begin_complex_polygon();
+      for (i = 0; i < 7; i++)
+        fl_vertex(px[i], py[i]);
+      fl_end_complex_polygon();
+      fl_color(fl_rgb_color(110, 80, 0));
+      fl_begin_loop();
+      for (i = 0; i < 7; i++)
+        fl_vertex(px[i], py[i]);
+      fl_end_loop();
+    }
+  }
+  fl_pop_clip();
 }
 
 // this processes drag events due to mouse for My_Text_Display and
@@ -3111,6 +3206,16 @@ int My_Text_Display::handle(int event)
     case FL_PUSH: {
 		if ((mVScrollBar->visible() && Fl::event_x() > text_area.x + text_area.w))
 			break;
+		// A click in the utility margin toggles a breakpoint
+		if (bHasUtilityMargin && m_pMarginClick != NULL && Fl::event_button() == FL_LEFT_MOUSE &&
+			Fl::event_x() < text_area.x - LEFT_MARGIN &&
+			Fl::event_x() >= text_area.x - LEFT_MARGIN - mLeftMargin)
+		{
+			int clickLine = line_at_y(Fl::event_y());
+			if (clickLine > 0)
+				m_pMarginClick(this, clickLine, m_pMarginOpaque);
+			return 1;
+		}
 		if ((mHScrollBar->visible() && Fl::event_y() > text_area.y + text_area.h))
 			break;
 	  if (Fl::focus() != this) {

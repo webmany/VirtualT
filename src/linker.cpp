@@ -4138,6 +4138,126 @@ int VTLinker::GenerateLoaderFile(int startAddr, int endAddr, int entryAddr)
 
 /*
 ============================================================================
+Generates the debug file (<output>.dbg) used by the IDE's source level
+debugger.  It combines the .adb file the assembler wrote next to each
+object file, turning section offsets into absolute addresses:
+
+	VTDBG 1
+	FILE <index> <path>
+	LINE <address hex> <file index> <line>
+	SYM <address hex> <name>
+============================================================================
+*/
+int VTLinker::GenerateDebugInfo(void)
+{
+	POSITION			pos;
+	MString				objName, filename, msg;
+	CObjFile*			pObjFile;
+	CObjFileSection*	pSect;
+	FILE*				fdOut;
+	FILE*				fdIn;
+	char				lineBuf[1024];
+	int					fileBase = 0, fileCount = 0;
+
+	// Exit if error has occurred or debug info not requested
+	if (m_Errors.GetSize() != 0 || !m_DebugInfo)
+		return FALSE;
+
+	int dot = m_OutputName.ReverseFind('.');
+	MString dbgFile = (dot >= 0 ? m_OutputName.Left(dot) : m_OutputName) + (char *) ".dbg";
+	filename = m_RootPath + (char *) "/" + dbgFile;
+	if ((fdOut = fopen((const char *) filename, "wb")) == NULL)
+	{
+		msg.Format("%sUnable to create debug file %s", gsEdl, (const char *) dbgFile);
+		m_Errors.Add(msg);
+		return FALSE;
+	}
+	if (m_pStdoutFunc != NULL)
+	{
+		msg.Format("Generating debug file %s\n", (const char *) dbgFile);
+		m_pStdoutFunc(m_pStdoutContext, (const char *) msg);
+	}
+	fprintf(fdOut, "VTDBG 1\n");
+
+	pos = m_ObjFiles.GetStartPosition();
+	while (pos != NULL)
+	{
+		m_ObjFiles.GetNextAssoc(pos, objName, (VTObject *&) pObjFile);
+
+		// The assembler's debug info is next to the object file
+		CFileString adbFile(pObjFile->m_Name);
+		adbFile.NewExt(".adb");
+		if ((fdIn = fopen((const char *) adbFile.GetString(), "rb")) == NULL)
+			continue;
+
+		int sections = pObjFile->m_FileSections.GetSize();
+		fileBase = fileCount;
+		while (fgets(lineBuf, sizeof(lineBuf), fdIn) != NULL)
+		{
+			int		shidx, fileIdx, addr;
+			long	line;
+			unsigned int offset;
+			char	name[512];
+
+			// Strip the line ending
+			lineBuf[strcspn(lineBuf, "\r\n")] = '\0';
+
+			if (strncmp(lineBuf, "FILE ", 5) == 0)
+			{
+				char* pPath = strchr(lineBuf + 5, ' ');
+				if (sscanf(lineBuf + 5, "%d", &fileIdx) == 1 && pPath != NULL)
+				{
+					fprintf(fdOut, "FILE %d %s\n", fileBase + fileIdx, pPath + 1);
+					if (fileBase + fileIdx + 1 > fileCount)
+						fileCount = fileBase + fileIdx + 1;
+				}
+				continue;
+			}
+
+			if (strncmp(lineBuf, "LINE ", 5) == 0)
+			{
+				if (sscanf(lineBuf + 5, "%d %X %d %ld", &shidx, &offset, &fileIdx, &line) != 4)
+					continue;
+			}
+			else if (strncmp(lineBuf, "SYM ", 4) == 0)
+			{
+				if (sscanf(lineBuf + 4, "%d %X %511s", &shidx, &offset, name) != 3)
+					continue;
+			}
+			else
+				continue;
+
+			// Turn the section offset into an absolute address
+			if (shidx == 0)
+				addr = offset;
+			else
+			{
+				if (shidx < 0 || shidx >= sections)
+					continue;
+				pSect = (CObjFileSection *) pObjFile->m_FileSections[shidx];
+				if (pSect->m_Type == ASEG)
+					addr = offset;
+				else if (pSect->m_Located)
+					addr = pSect->m_LocateAddr + offset - pSect->m_ElfHeader.sh_addr;
+				else
+					continue;
+			}
+			addr &= 0xFFFF;
+
+			if (lineBuf[0] == 'L')
+				fprintf(fdOut, "LINE %04X %d %ld\n", addr, fileBase + fileIdx, line);
+			else
+				fprintf(fdOut, "SYM %04X %s\n", addr, name);
+		}
+		fclose(fdIn);
+	}
+
+	fclose(fdOut);
+	return TRUE;
+}
+
+/*
+============================================================================
 Generates a map file if one was requested and no errors exist during the
 assemble / link.
 ============================================================================
@@ -4749,6 +4869,7 @@ int VTLinker::Link()
 	GenerateOutputFile();
 
 	// Generate debug information
+	GenerateDebugInfo();
 
 	// Generate map file
 	GenerateMapFile();
