@@ -9,10 +9,16 @@
 <P> <H1 ALIGN="CENTER"><A NAME="ide">Chapter 8 - Integrated Development Environment (IDE)</A></H1>
 
 <P>This chapter describes VirtualT's Integrated Development Environment (IDE).  The IDE provides
-an enviroment for writing, assembling and debugging assembly language programs directly on the 
+an environment for writing, assembling and debugging assembly language programs directly on the 
 emulated hardware.
 
 <OL>
+<LI><A HREF="#ide_projects">Project Files</A></LI>
+<LI><A HREF="#ide_settings">Project Settings</A></LI>
+<LI><A HREF="#ide_profiles">Profiles</A></LI>
+<LI><A HREF="#ide_editing">Editing</A></LI>
+<LI><A HREF="#ide_assembler">Assembler</A></LI>
+<LI><A HREF="#ide_linking">Linker</A></LI>
 </OL>
 
 <B><A HREF="help.html">Home</A></B>
@@ -31,7 +37,7 @@ from more than just a single source file, each of which is assembled individuall
 linked together later.  This means that unlike some assemblers, simply providing an assembly file (.asm) isn't
 enough information to build the final binary.
 
-<p> The IDE therefore uses Project files (.prj) which specify all the informaiton required during botht the
+<p> The IDE therefore uses Project files (.prj) which specify all the information required during both the
 assembly step and the link step including which files to assemble, project defines and a linker script (*.lkr)
 that defines where assembled code should be located.  
 
@@ -50,11 +56,121 @@ must be supplied.  The project type can be changed later, however the name canno
 
 
 
-<h2><a name="ide_settings">Settings</a></h2>
+<h2><a name="ide_settings">Project Settings</a></h2>
+<p>Project -&gt; Settings opens the Project Settings window.  The sections are listed on
+the left; click one to show its settings on the right.  The window can be resized, and
+the text fields grow with it.  Changes take effect when you click OK and are saved
+with the project (File -&gt; Save Project, or when you are asked on closing the IDE).
+
+<h3>General</h3>
+<UL>
+<LI><B>Project Type</B> - what the build produces: an assembly .CO program, an .obj
+	file, an option ROM (.hex), a library (.lib) or a BASIC program.  Changing the type
+	changes the extension of the Output Name.</LI>
+<LI><B>Target Model</B> - the model the project is built for.  It also selects which
+	<A HREF="#ide_profiles">profile</A> is used.</LI>
+<LI><B>Load to Emulation after assembly</B> - after a successful build of a .CO
+	project, load the output file into the emulated machine.  <B>Update HIMEM
+	automatically</B> sets HIMEM to the program's start address at the same time.</LI>
+<LI><B>Create BASIC loader</B> - also write a BASIC program, named in <B>BASIC Loader
+	Filename</B>, that loads the .CO file.</LI>
+</UL>
+
+<h3>Assembler</h3>
+<UL>
+<LI><B>Generate List Files</B> - write a .lst listing for each source file.</LI>
+<LI><B>Automatic Externs</B> - make every label public, and treat labels that are not
+	defined in a file as external (to be found by the linker) instead of reporting
+	them as errors, so separate files need no PUBLIC or EXTERN lines.</LI>
+<LI><B>Generate Debug Info</B> and <B>Generate Browse Info</B> - reserved for
+	source-level debugging, which the IDE doesn't use yet.</LI>
+<LI><B>Additional Include Directories</B> - directories searched by #include, separated
+	by semicolons.</LI>
+<LI><B>Additional Assembler Defines</B> - defines for every source file, separated by
+	semicolons, either NAME or NAME=VALUE.  The target model's profile variables are
+	added to these.</LI>
+</UL>
+
+<h3>Linker</h3>
+<UL>
+<LI><B>Generate Map File</B> - write a .map file listing where each segment and
+	symbol was placed.</LI>
+<LI><B>FLASH (0xFF fill)</B> - fill unused bytes of an option ROM with 0xFF instead of
+	0x00.</LI>
+<LI><B>Linker Script</B> - the .lkr file that says where code and data go (see
+	<A HREF="linker_ref.html">Appendix B</A>).  A .lkr file added to the project tree
+	is used instead.</LI>
+<LI><B>Output Name</B> - the file the build writes.</LI>
+<LI><B>Additional Link Objects</B> and <B>Additional Object Directories</B> - more
+	.obj or .lib files to link, and where to look for them.</LI>
+<LI><B>Custom OptROM Size</B> - the size in bytes of the option ROM image written,
+	for ROMs smaller than the usual 32K.</LI>
+</UL>
+
+<h3><a name="ide_profiles">Profiles</a></h3>
+<p>A project can keep a different set of variables for each target model: Model 100,
+Model 102, Model 200, PC-8201 and KC85.  Choose the model in <B>Profile for</B> and type
+its variables in the box, one per line:
+
+<pre>
+    ROMBASE=0F000H
+    HAS_TPDD=1
+    MODEL_NAME=M100
+</pre>
+
+<p>When the project is built, only the profile of the <B>Target Model</B> is used:
+<UL>
+<LI>Each variable becomes an assembler and linker define, as if it were typed in
+	Additional Assembler Defines.  Source files can test them with #ifdef, #ifndef and
+	#if, and linker scripts with their #if directives.</LI>
+<LI>$(NAME) in Additional Include Directories, Linker Script, Output Name, Additional
+	Link Objects, Additional Object Directories and BASIC Loader Filename is replaced by
+	that variable's value.  These names also work there:
+	<UL>
+	<LI>$(MODEL) - the target model: m100, m102, t200, pc8201 or kc85.</LI>
+	<LI>$(PROJECT) - the project name.</LI>
+	<LI>Any environment variable, such as $(HOME).</LI>
+	</UL>
+	A name that isn't found becomes empty.</LI>
+</UL>
+
+<p>For example, with an Output Name of <TT>$(PROJECT)_$(MODEL).co</TT>, a project called
+<TT>game</TT> builds <TT>game_m100.co</TT> for the Model 100 and <TT>game_pc8201.co</TT>
+for the PC-8201.  Changing the Target Model is all it takes to build the other version.
+
+<p>Profiles are saved in the .prj file as lines such as
+<TT>PROFILE=m100:ROMBASE=0F000H;HAS_TPDD=1</TT>.  Older versions of VirtualT ignore
+these lines.
+
+<h2><a name="ide_editing">Editing</a></h2>
+<UL>
+<LI><B>Undo and Redo</B> - Edit -&gt; Undo (Ctrl+Z, Cmd+Z on macOS) steps back
+	through the edits in a file, as far as the last 1000.  Edit -&gt; Redo (Ctrl+Y or
+	Ctrl+Shift+Z, Cmd+Shift+Z on macOS) steps forward again.</LI>
+<LI><B>Find</B> - Edit -&gt; Find (Ctrl+F) searches the current window or, with
+	<B>Current Selection</B>, only the selected lines (chosen automatically when more
+	than one line is selected).  <B>Match case</B>, <B>Match whole word</B> and
+	<B>Search backward</B> work as their names say.  F3 and Shift+F3 find the next and
+	previous match.  Recent searches are kept in the drop-down list.</LI>
+<LI><B>Find in Files</B> - choose <B>All Open Files</B> or <B>Files in Project</B> in
+	the Find window to search more than one file.  Each match is listed in the Build
+	pane as <TT>Found in line N(file)</TT>; double-click a line to open the file at
+	that line.</LI>
+<LI><B>Files changed outside the IDE</B> - when a file that is open in the IDE is
+	changed by another program, the IDE reloads it.  If the open copy has unsaved
+	edits, it asks first; pressing Return or Escape keeps your edits.</LI>
+</UL>
 
 <h2><a name="ide_assembler">Assembler</a></h2>
+<p>Each source file in the project is assembled to an .obj file.  Assembly errors are
+listed in the Build pane; double-click an error to go to its line.  The assembler's
+directives, including the #define, #ifdef, #ifndef, #if and #include preprocessor
+directives, are described in <A HREF="asm_ref.html">Appendix A</A>.
 
 <h2><a name="ide_linking">Linker</a></h2>
+<p>When every file assembles without errors, the linker combines the .obj files,
+places their code and data as the linker script says, and writes the Output Name.
+The linker script commands are described in <A HREF="linker_ref.html">Appendix B</A>.
 
 </BODY>
 </HTML>
