@@ -77,6 +77,10 @@ On Linux, build from source (below).
   *Files in Project* (Match case and Match whole word apply). Matching
   lines are listed in the Build pane; double-click one to open the file
   at that line. Find works with only a project open.
+- **Several Memory Editor windows.** *File > New Window* in the Memory
+  Editor opens another, each with its own region, address and watch list.
+  The first window's layout, markers and watches are the ones saved.
+  Closing a Memory Editor no longer crashes with FLTK 1.4.
 - **IDE Find options that did nothing now work:** *Search backward*,
   *Match whole word* and *Current Selection* (searches the selection made
   before opening Find; a multi-line selection picks it automatically).

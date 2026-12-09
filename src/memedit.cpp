@@ -43,6 +43,7 @@
 #include "m100emu.h"
 #include "disassemble.h"
 #include "memedit.h"
+#include <vector>
 #include "memory.h"
 #include "cpu.h"
 #include "cpuregs.h"
@@ -142,7 +143,77 @@ Some bad bad bad global variables.
 */
 memedit_ctrl_t		memedit_ctrl;
 memedit_dialog_t	gDialog;
-Fl_Window			*gmew;				// Global Memory Edit Window
+Fl_Window			*gmew;				// First (main) Memory Edit Window, NULL if none
+
+/*
+============================================================================
+Several Memory Editor windows can be open.  Each keeps its own controls in
+a memedit_ctrl_t; the global memedit_ctrl holds the copy for the "active"
+window, swapped in at each entry point (callbacks, the editor widget's
+draw / handle / resize).  The first window opened is the main one: its
+layout, markers and watch variables are what get saved to the preferences.
+============================================================================
+*/
+typedef struct memedit_window
+{
+	Fl_Double_Window*	pWin;
+	memedit_ctrl_t		ctrl;
+} memedit_window_t;
+
+static std::vector<memedit_window_t*>	gMemEditWins;
+static memedit_window_t*				gpMemActive = NULL;
+static Fl_Window*						memedit_win = NULL;	// the active window
+
+static void memedit_activate(memedit_window_t* p)
+{
+	if (p == gpMemActive)
+		return;
+	if (gpMemActive != NULL)
+		gpMemActive->ctrl = memedit_ctrl;
+	gpMemActive = p;
+	if (p != NULL)
+	{
+		memedit_ctrl = p->ctrl;
+		memedit_win = p->pWin;
+	}
+	else
+		memedit_win = NULL;
+}
+
+// The Memory Editor window holding widget w, or NULL
+static memedit_window_t* memedit_find(Fl_Widget* w)
+{
+	if (w == NULL)
+		return NULL;
+	Fl_Window* top = w->as_window() && w->parent() == NULL ? w->as_window() : w->top_window();
+	for (size_t x = 0; x < gMemEditWins.size(); x++)
+		if (gMemEditWins[x]->pWin == top)
+			return gMemEditWins[x];
+	return NULL;
+}
+
+// Make the window holding widget w the active one (no change if w isn't in one)
+static void memedit_activate_widget(Fl_Widget* w)
+{
+	memedit_window_t* p = memedit_find(w);
+	if (p != NULL)
+		memedit_activate(p);
+}
+
+// Activates a window for the life of the object, then puts the old one back
+class MemEditScope
+{
+public:
+	MemEditScope(memedit_window_t* p) { m_pPrev = gpMemActive; if (p) memedit_activate(p); }
+	~MemEditScope() { if (m_pPrev != NULL) memedit_activate(m_pPrev); }
+private:
+	memedit_window_t*	m_pPrev;
+};
+
+static void memedit_load_prefs(void);
+static void memedit_save_prefs(void);
+static void memedit_create(void);
+void cb_new_memedit(Fl_Widget* w, void*);
 unsigned char		gDispMemory[8192];
 extern	Fl_Preferences virtualt_prefs;
 
@@ -156,7 +227,8 @@ Fl_Menu_Item gMemEdit_menuitems[] = {
 	{ "Load from File...",          0, cb_load, 0 },
 	{ "Save to File...",      0, cb_save_memory, 0, FL_MENU_DIVIDER },
 	{ "Hide Watch window",      0, cb_show_hide_watch, 0, FL_MENU_DIVIDER },
-	{ "Setup...",      0, cb_setup_memedit, 0},
+	{ "Setup...",      0, cb_setup_memedit, 0, FL_MENU_DIVIDER },
+	{ "New Window",    0, cb_new_memedit, 0 },
 	{ 0 },
 
   { "&Tools", 0, 0, 0, FL_SUBMENU },
@@ -195,14 +267,40 @@ Callback routine for the memory editor window
 */
 void cb_memeditwin (Fl_Widget* w, void*)
 {
-	mem_clear_monitor_callback(memory_monitor_cb);
-	MemoryEditor_SavePrefs();
+	memedit_window_t* p = memedit_find(w);
+	if (p == NULL)
+		return;
+	memedit_activate(p);
+
+	// The main window's settings are the ones saved
+	if (p == gMemEditWins[0])
+		memedit_save_prefs();
+
+	// Forget the window, then let the next one become the main window
+	for (size_t x = 0; x < gMemEditWins.size(); x++)
+		if (gMemEditWins[x] == p)
+		{
+			gMemEditWins.erase(gMemEditWins.begin() + x);
+			break;
+		}
+	gpMemActive = NULL;
+	memedit_win = NULL;
 
 	// Colapse the window
-	collapse_window(gmew);
+	collapse_window(p->pWin);
+	delete p->pWin;
+	delete p;
 
-	delete gmew;
-	gmew = NULL;
+	if (gMemEditWins.empty())
+	{
+		mem_clear_monitor_callback(memory_monitor_cb);
+		gmew = NULL;
+	}
+	else
+	{
+		memedit_activate(gMemEditWins[0]);
+		gmew = gMemEditWins[0]->pWin;
+	}
 }
 
 /*
@@ -222,6 +320,8 @@ Callback routine for the Region choice box
 */
 void cb_region(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	// Set new region here
 	memedit_ctrl.pMemEdit->SetScrollSize();
 	memedit_ctrl.pMemEdit->ClearSelection();
@@ -236,6 +336,8 @@ Callback routine for the Memory Range edit box
 */
 void cb_memory_range(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	const char		*pStr;
 	int				address;
 
@@ -606,6 +708,8 @@ Callback routine for the Load Menu Item
 */
 void cb_load(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	Fl_Box				*o;
 	Fl_Return_Button	*rb;
 	Fl_Button			*b;
@@ -664,8 +768,8 @@ void cb_load(Fl_Widget* w, void*)
 	while (gDialog.pWin->visible())
 		Fl::wait();
 
-	gmew->take_focus();
-	gmew->show();
+	memedit_win->take_focus();
+	memedit_win->show();
 
 	// Check if OK button was pressed
 	if (gDialog.iOk)
@@ -689,6 +793,8 @@ Callback routine for the save BIN Menu Item
 */
 void cb_save_bin(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	char		filepath[256];
 	const char	*pStr;
 	int			len;
@@ -717,6 +823,8 @@ Callback routine for the save HEX Menu Item
 */
 void cb_save_hex(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	char		filepath[256];
 	const char	*pStr;
 	int			len;
@@ -744,6 +852,8 @@ Callback routine for the Save Menu Item
 */
 void cb_save_memory(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	Fl_Box				*o;
 	Fl_Return_Button	*rb;
 	Fl_Button			*b;
@@ -838,7 +948,7 @@ void cb_save_memory(Fl_Widget* w, void*)
 	}
 
 	delete gDialog.pWin;
-	gmew->take_focus();
+	memedit_win->take_focus();
 }
 
 /*
@@ -851,11 +961,16 @@ extern "C"
 
 void memory_monitor_cb(void)
 {
-	// Test if any currently displayed memory changed from last time
-	memedit_ctrl.pMemEdit->UpdateDispMem();
+	for (size_t x = 0; x < gMemEditWins.size(); x++)
+	{
+		MemEditScope scope(gMemEditWins[x]);
 
-	// Update any visible watch variables too
-	memedit_ctrl.pWatchTable->UpdateTable();
+		// Test if any currently displayed memory changed from last time
+		memedit_ctrl.pMemEdit->UpdateDispMem();
+
+		// Update any visible watch variables too
+		memedit_ctrl.pWatchTable->UpdateTable();
+	}
 }
 }
 
@@ -876,6 +991,8 @@ Callback routine for the Com Scrollbar
 */
 void cb_MemEditScroll (Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	memedit_ctrl.pMemEdit->m_FirstLine = ((Fl_Scrollbar*) w)->value();
 	memedit_ctrl.pMemEdit->redraw();
 	memedit_ctrl.pMemEdit->UpdateAddressText();
@@ -888,6 +1005,8 @@ Callback routine to handle events from the WatchTable
 */
 void cb_watch_events (int event, void* pOpaque)
 {
+	memedit_activate_widget(Fl::focus());
+
 	switch (event)
 	{
 	case WATCH_EVENT_VAL_CHANGED:
@@ -925,22 +1044,56 @@ Routine to create the MemoryEditor Window
 */
 void cb_MemoryEditor (Fl_Widget* pW, void*)
 {
+	// Already open: bring the main window to the front
+	if (!gMemEditWins.empty())
+	{
+		gMemEditWins[0]->pWin->show();
+		return;
+	}
+	memedit_create();
+}
+
+/*
+============================================================================
+Callback for File > New Window: opens another Memory Editor window
+============================================================================
+*/
+void cb_new_memedit(Fl_Widget* w, void*)
+{
+	memedit_create();
+}
+
+static void memedit_create(void)
+{
 	Fl_Box*		o;
 	int			h = 400;
 	int			w = 585;
 	const int	wh = 50;
+	char		title[32];
 
-	if (gmew != NULL)
-		return;
+	// A new window with its own controls becomes the active one
+	memedit_window_t* p = new memedit_window_t;
+	memset(&p->ctrl, 0, sizeof(p->ctrl));
+	memedit_activate(p);
 
 	// Create the Memory Editor Window
-	gmew = new Fl_Double_Window(w, h+wh, "Memory Editor");
+	if (gMemEditWins.empty())
+		strcpy(title, "Memory Editor");
+	else
+		snprintf(title, sizeof(title), "Memory Editor %d", (int) gMemEditWins.size() + 1);
+	p->pWin = new Fl_Double_Window(w, h+wh);
+	p->pWin->copy_label(title);
+	memedit_win = p->pWin;
+	gMemEditWins.push_back(p);
+	if (gMemEditWins.size() == 1)
+		gmew = p->pWin;
 
-	// Create a menu for the new window.
+	// Create a menu for the new window (its own copy: the watch window
+	// item's label changes per window)
 	memedit_ctrl.pMenu = new Fl_Menu_Bar(0, 0, w, MENU_HEIGHT-2);
 
-	gmew->callback(cb_memeditwin);
-	memedit_ctrl.pMenu->menu(gMemEdit_menuitems);
+	memedit_win->callback(cb_memeditwin);
+	memedit_ctrl.pMenu->copy(gMemEdit_menuitems);
 
 	// Create a tiled window to support Project, Edit, and debug regions
 	memedit_ctrl.pTile = new Fl_Tile(0,MENU_HEIGHT,w,h+wh-MENU_HEIGHT-3);
@@ -1018,9 +1171,9 @@ void cb_MemoryEditor (Fl_Widget* pW, void*)
 	memedit_ctrl.pTile->end();
 
 	// Make the top level window resizable
-	gmew->resizable(memedit_ctrl.pMenu);
-	gmew->resizable(memedit_ctrl.pTile);
-	gmew->end();
+	memedit_win->resizable(memedit_ctrl.pMenu);
+	memedit_win->resizable(memedit_ctrl.pTile);
+	memedit_win->end();
 
 	// Update the scroll size controls for the editor window
 	memedit_ctrl.pMemEdit->SetScrollSize();
@@ -1029,7 +1182,7 @@ void cb_MemoryEditor (Fl_Widget* pW, void*)
 	mem_set_monitor_callback(memory_monitor_cb);
 
 	// Get the user preferences for the memory editor
-	MemoryEditor_LoadPrefs();
+	memedit_load_prefs();
 	memedit_ctrl.pMemEdit->UpdateColors();
 
 	// Resize if user preferences have been set
@@ -1043,11 +1196,15 @@ void cb_MemoryEditor (Fl_Widget* pW, void*)
 		neww = memedit_ctrl.pMemEdit->m_w;
 		newh = memedit_ctrl.pMemEdit->m_h;
 
-		expand_window(gmew, newx, newy, neww, newh);
+		// Later windows open offset from the main one
+		newx += 30 * ((int) gMemEditWins.size() - 1);
+		newy += 30 * ((int) gMemEditWins.size() - 1);
+
+		expand_window(memedit_win, newx, newy, neww, newh);
 	}
 
 	// Show the window
-	gmew->show();
+	memedit_win->show();
 
 	// Resize top pane if user preference has been set
 	if (memedit_ctrl.iSplitH != -1)
@@ -1117,9 +1274,9 @@ cb_MemoryEditorUpdate:	This function updates the Memory Editor
 */
 void cb_MemoryEditorUpdate(void)
 {
-	// First validate that the memory editor window is open
-	if (gmew == NULL)
-		return;
+	for (size_t x = 0; x < gMemEditWins.size(); x++)
+	{
+	MemEditScope scope(gMemEditWins[x]);
 
 	// Update the Region choice box
 	memedit_ctrl.pMemEdit->SetRegionOptions();
@@ -1134,10 +1291,13 @@ void cb_MemoryEditorUpdate(void)
 
 	// Redraw the memory editor
 	memedit_ctrl.pMemEdit->redraw();
+	}
 }
 
 void cb_popup(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	// Test if we need to cancel the selection
 	memedit_ctrl.pMemEdit->ClearSelection();
 	memedit_ctrl.pMemEdit->redraw();
@@ -1145,6 +1305,8 @@ void cb_popup(Fl_Widget* w, void*)
 
 void T100_MemEditor::resize(int x, int y, int w, int h)
 {
+	MemEditScope scope(memedit_find(this));
+
 	int		size;
 
 	// Do the default resize stuff
@@ -1236,8 +1398,9 @@ T100_MemEditor::T100_MemEditor(int x, int y, int w, int h) :
 
 T100_MemEditor::~T100_MemEditor()
 {
-	// Delete the popup menu
-	delete m_pPopupMenu;
+	// The popup menu was created inside the pane, so the pane deletes it
+	// (deleting it here too crashed on close with FLTK 1.4, which deletes
+	// a group's children last to first)
 
 	// Delete all markers and undo markers
 	ResetMarkers();
@@ -1731,6 +1894,8 @@ Redraw the whole memory editor widget
 */
 void T100_MemEditor::draw()
 {
+	MemEditScope scope(memedit_find(this));
+
 	int				lines, cols;
 	int				line;
 	unsigned char	line_bytes[16];		// Bytes for line being displayed
@@ -1921,6 +2086,11 @@ Handle mouse events, key events, focus events, etc.
 */
 int T100_MemEditor::handle(int event)
 {
+	// Clicking or typing in a window makes it the active one
+	if (event == FL_PUSH || event == FL_FOCUS || event == FL_KEYDOWN)
+		memedit_activate(memedit_find(this));
+	MemEditScope scope(memedit_find(this));
+
 	int				c, xp = 0, yp = 0, shift = 0;
 	int				line_click = 0, col_click = 0, cnt;
 	int				col, line;
@@ -3435,7 +3605,24 @@ void T100_MemEditor::UpdateAddressText()
 Load user preferences
 ============================================================================
 */
+// Load / save the main window's settings (called from outside the editor)
 void MemoryEditor_LoadPrefs(void)
+{
+	if (gMemEditWins.empty())
+		return;
+	MemEditScope scope(gMemEditWins[0]);
+	memedit_load_prefs();
+}
+
+void MemoryEditor_SavePrefs(void)
+{
+	if (gMemEditWins.empty())
+		return;
+	MemEditScope scope(gMemEditWins[0]);
+	memedit_save_prefs();
+}
+
+static void memedit_load_prefs(void)
 {
 	int		temp, bold, size;
 	char	model[16];
@@ -3546,25 +3733,25 @@ void MemoryEditor_LoadPrefs(void)
 Save user preferences
 ============================================================================
 */
-void MemoryEditor_SavePrefs(void)
+static void memedit_save_prefs(void)
 {
 	MString		watch_vars, key;
 	char		model[16];
 	Fl_Preferences g(virtualt_prefs, "MemEdit_Group");
 
-	g.set("x", gmew->x());
-	g.set("y", gmew->y());
-	g.set("w", gmew->w());
-	g.set("h", gmew->h());
+	g.set("x", memedit_win->x());
+	g.set("y", memedit_win->y());
+	g.set("w", memedit_win->w());
+	g.set("h", memedit_win->h());
 
 	// Save watch variable geometry
 	g.set("WatchHidden", memedit_ctrl.watchHidden);
 	// If watch window is hidden, then update SplitH in case the window
 	// was resized
-	memedit_ctrl.iSplitH = gmew->h() - MENU_HEIGHT - 3 -
+	memedit_ctrl.iSplitH = memedit_win->h() - MENU_HEIGHT - 3 -
 		memedit_ctrl.pBottomPane->h();
 	if (memedit_ctrl.iSplitH < 128)
-		memedit_ctrl.iSplitH = gmew->h() >> 1;
+		memedit_ctrl.iSplitH = memedit_win->h() >> 1;
 	g.set("SplitH", memedit_ctrl.iSplitH);
 	g.set("Col0_Width", memedit_ctrl.pWatchTable->HeaderBoxWidth(0));
 	g.set("Col1_Width", memedit_ctrl.pWatchTable->HeaderBoxWidth(1));
@@ -3937,7 +4124,7 @@ static void cb_setupdlg_OK(Fl_Widget* w, void* pOpaque)
 	memedit_ctrl.pMemEdit->SetSelectedBackgroundColor((Fl_Color) p->pSelectedBackground->color());
 
 	// Redraw the window
-	gmew->redraw();
+	memedit_win->redraw();
 	
 	// Now hide the parent dialog
 	w->parent()->hide();
@@ -4050,6 +4237,8 @@ Menu callback for setup memory editor
 */
 void cb_setup_memedit(Fl_Widget* w, void* pOpaque)
 {
+	memedit_activate_widget(w);
+
 	Fl_Box*					b;
 	Fl_Window*				pWin;
 	memedit_setup_params_t	p;
@@ -4136,6 +4325,8 @@ Menu callback for adding a marker
 */
 void cb_add_marker(Fl_Widget* w, void* pOpaque)
 {
+	memedit_activate_widget(w);
+
 	memedit_ctrl.pMemEdit->AddMarker();
 }
 
@@ -4230,6 +4421,8 @@ Menu callback for deleting a marker
 */
 void cb_delete_marker(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	memedit_ctrl.pMemEdit->DeleteMarker();
 }
 
@@ -4240,6 +4433,8 @@ Menu callback for deleting all markers
 */
 void cb_delete_all_markers(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	memedit_ctrl.pMemEdit->DeleteAllMarkers();
 }
 
@@ -4250,6 +4445,8 @@ Menu callback for deleting all markers
 */
 void cb_undo_delete_all_markers(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	memedit_ctrl.pMemEdit->UndoDeleteAllMarkers();
 }
 
@@ -4260,6 +4457,8 @@ Menu callback for finding the next marker
 */
 void cb_goto_next_marker(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	memedit_ctrl.pMemEdit->FindNextMarker();
 }
 
@@ -4270,6 +4469,8 @@ Menu callback for finding the prev marker
 */
 void cb_goto_prev_marker(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	memedit_ctrl.pMemEdit->FindPrevMarker();
 }
 
@@ -4646,6 +4847,8 @@ void T100_MemEditor::ResetMarkers(void)
 
 void cb_show_hide_watch(Fl_Widget* w, void*)
 {
+	memedit_activate_widget(w);
+
 	int sh = memedit_ctrl.pTile->h();
 
 	if (memedit_ctrl.watchHidden)
@@ -4658,7 +4861,7 @@ void cb_show_hide_watch(Fl_Widget* w, void*)
 		memedit_ctrl.iSplitH = memedit_ctrl.pTile->h() -
 			memedit_ctrl.pBottomPane->h();
 		if (memedit_ctrl.pBottomPane->h() < 50)
-			memedit_ctrl.iSplitH = gmew->h() - MENU_HEIGHT - 96;
+			memedit_ctrl.iSplitH = memedit_win->h() - MENU_HEIGHT - 96;
 
 		// Resize the top pane to occupy the entire window
 		memedit_ctrl.pTopPane->resize(memedit_ctrl.pTopPane->x(), 
@@ -4671,7 +4874,8 @@ void cb_show_hide_watch(Fl_Widget* w, void*)
 			memedit_ctrl.pTile->w(),
 			memedit_ctrl.pTile->h()-memedit_ctrl.iSplitH);
 
-		gMemEdit_menuitems[3].text = "Hide Watch Window";
+		memedit_ctrl.pMenu->replace(3, "Hide Watch Window");
+		memedit_ctrl.pMenu->redraw();
 	}
 	else
 	{
@@ -4689,6 +4893,7 @@ void cb_show_hide_watch(Fl_Widget* w, void*)
 			memedit_ctrl.pTopPane->y(), memedit_ctrl.pTopPane->w(), 
 			sh-10);
 
-		gMemEdit_menuitems[3].text = "Show Watch Window";
+		memedit_ctrl.pMenu->replace(3, "Show Watch Window");
+		memedit_ctrl.pMenu->redraw();
 	}
 }
