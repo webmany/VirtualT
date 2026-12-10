@@ -20,8 +20,8 @@ The [releases page](https://github.com/webmany/VirtualT/releases) has:
   64-bit and 32-bit Windows. These are new: they have been tested under
   Wine on Linux but not yet on Windows itself; please report problems.
 
-Each holds `virtualt`, `vt_client` and the `ROMs` folder; the Windows zips
-also have the `tdock` folder (see [TDock VGA](#tdock-vga)). Unzip it and
+Each holds `virtualt`, `vt_client` and the `ROMs` folder; all three also
+have the `tdock` folder (see [TDock VGA](#tdock-vga)). Unzip it and
 start VirtualT from that folder, since VirtualT keeps its ROM, RAM and
 flash files in the folder it is started from:
 
