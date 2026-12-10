@@ -17,8 +17,8 @@ The [releases page](https://github.com/webmany/VirtualT/releases) has:
 - `VirtualT-1.8-macos-universal.zip`: macOS 11 or later, Apple silicon
   and Intel;
 - `VirtualT-1.8-windows-x64.zip` and `VirtualT-1.8-windows-x86.zip`:
-  64-bit and 32-bit Windows. These are new and have not yet been tested on
-  Windows; please report problems.
+  64-bit and 32-bit Windows. These are new: they have been tested under
+  Wine on Linux but not yet on Windows itself; please report problems.
 
 Each holds `virtualt`, `vt_client` and the `ROMs` folder. Unzip it and
 start VirtualT from that folder, since VirtualT keeps its ROM, RAM and
@@ -134,7 +134,15 @@ On Linux, build from source (below).
   cross-compile Windows programs on macOS or Linux (see below). Fixes for
   current compilers: `src/io.h` shared its include guard with the system
   `<io.h>`, FLTK 1.4 no longer brings in `<windows.h>`, and `winspool.h`
-  renamed the FX-80 printer's `ResetPrinter` method.
+  renamed the FX-80 printer's `ResetPrinter` method. The 64-bit build
+  crashed at startup because the sound callback's address was cut to 32
+  bits.
+- **Disassembler crashes fixed.** Closing the Disassembler window crashed
+  VirtualT, and the socket `dis` command crashed it on Windows (on Linux
+  it sometimes dropped the socket connection).
+- **IDE New Project without a Projects folder.** On a fresh setup, *New
+  Project* failed with "Unable to create directory"; it now creates the
+  missing folders.
 - **IDE Find Next crash fixed.** *Find Next* or *Find Prev* before any
   search crashed; it now opens the Find dialog.
 
@@ -226,8 +234,15 @@ programs link FLTK and the C/C++ runtime statically and need only DLLs
 that come with Windows, including the Universal C Runtime that Windows 10
 and 11 have built in.
 
-The Windows code paths are upstream's and these builds have not yet been
-run on Windows. The Visual Studio project (`VirtualT.vcproj`, Visual Studio
+Both targets write `virtualt.exe` and `vt_client.exe` in the VirtualT
+folder, so copy them somewhere before building the other one.
+
+Built on Linux with MinGW-w64 GCC 16.2 and FLTK 1.4.5, and tested under
+Wine 11.22: Zork I through z100's test harness with REX 4.8 and REX 4.9,
+the socket debugger, the CPU Registers, Disassembler and Memory Editor
+windows, and an IDE project built, linked and run. They have not yet been
+run on Windows itself; sound, serial ports and printing are untested. The
+Visual Studio project (`VirtualT.vcproj`, Visual Studio
 2008) is also from upstream and is untested.
 
 ## Icon and app-menu launcher (Linux)
