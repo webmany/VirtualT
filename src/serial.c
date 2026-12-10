@@ -223,6 +223,23 @@ int ser_deinit(void)
 	return SER_NO_ERROR;
 }
 
+#ifdef WIN32
+/*
+===========================================================================
+ser_win_device_name:	The name to open a port by.  Windows opens COM10
+						and above only as \\.\COMnn, which also works for
+						COM1 - COM9; other names are used as they are.
+===========================================================================
+*/
+static void ser_win_device_name(const char* name, char* dev, int size)
+{
+	if (_strnicmp(name, "COM", 3) == 0 && name[3] >= '0' && name[3] <= '9')
+		snprintf(dev, size, "\\\\.\\%s", name);
+	else
+		snprintf(dev, size, "%s", name);
+}
+#endif
+
 /*
 ===========================================================================
 ser_get_port_list:	Get a list of valid COM port names and count.
@@ -239,17 +256,20 @@ int ser_get_port_list(char* port_list, int max, int *count)
 #ifdef WIN32
 	int		c;
 	HANDLE	hComm;
-	char	str[6];
+	char	str[8];
+	char	dev[16];
 	int		list_len = 0;
 
 	*count = 0;
 	port_list[0] = 0;
 
-	/* Loop through up to 8 serial ports */
-	for (c = 1; c <= 8; c++)
+	/* Loop through up to 32 serial ports (USB serial adapters often get
+	   numbers above COM9) */
+	for (c = 1; c <= 32; c++)
 	{
 		/* Create string name for each port */
 		sprintf(str, "COM%d", c);
+		ser_win_device_name(str, dev, sizeof(dev));
 
 		// Test if port is already opened (it needs to be in the list too)
 		if ((strcmp(str, sp.port_name) == 0) && (sp.open_flag))
@@ -258,7 +278,7 @@ int ser_get_port_list(char* port_list, int max, int *count)
 		else
 		{
 			/* Try to open each port */
-			hComm = CreateFile(str, 
+			hComm = CreateFile(dev, 
 						GENERIC_READ | GENERIC_WRITE, 
 						0, 
 						0, 
@@ -942,10 +962,12 @@ int ser_open_port(void)
 		// Open the port
 		// =============
 #ifdef WIN32
-		char msg[50];
+		char msg[300];
+		char dev[270];
 
 		// Attempt to open the port specified by sp.port_name
-		sp.hComm = CreateFile( sp.port_name,  
+		ser_win_device_name(sp.port_name, dev, sizeof(dev));
+		sp.hComm = CreateFile( dev,  
 				GENERIC_READ | GENERIC_WRITE, 
 				0, 
 				0, 
@@ -956,7 +978,8 @@ int ser_open_port(void)
 		// Check for error opening port
 		if (sp.hComm == INVALID_HANDLE_VALUE)
 		{
-			sprintf(msg, "Error opening port %s", sp.port_name);
+			snprintf(msg, sizeof(msg), "Error opening port %s", sp.port_name);
+			sp.hComm = NULL;
 			show_error(msg);
 			return SER_IO_ERROR;
 		}
@@ -1002,7 +1025,9 @@ int ser_open_port(void)
 		{
 			DWORD err = GetLastError();
 
-			sprintf(msg,"I/O Error on %s", sp.port_name); 
+			snprintf(msg, sizeof(msg), "I/O Error on %s", sp.port_name);
+			CloseHandle(sp.hComm);
+			sp.hComm = NULL;
 			show_error(msg);
 			// Error reading port state
 			return SER_IO_ERROR;

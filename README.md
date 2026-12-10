@@ -193,6 +193,14 @@ On Linux, build from source (below).
   the Model 100 font, read from the M100 ROM file (or the M102 one),
   instead of reading it from the emulated model's ROM. Closing the TDock
   window hides it until the next output to the TDock.
+- **Windows serial ports above COM9.** Windows opens COM10 and above only
+  as `\\.\COM10`, so VirtualT couldn't use them (USB serial adapters often
+  get such numbers), and the port list only went up to COM8. Ports are
+  now opened that way and the list goes up to COM32.
+- **Version on the main menu.** VirtualT puts its version where the ROM's
+  copyright notice was, which has room for "VirtualT 1.8" only; 1.8.1 was
+  cut to "1.8." on the PC-8201. A version such as 1.8.1 now shows as 1.8
+  there.
 
 ## TDock VGA
 

@@ -22,6 +22,11 @@ v1.8.1 (webmany fork)
 4.  Windows fixes from testing under Wine; Disassembler and IDE crash fixes.
     Windows builds go in win64/ and win32/.
 
+5.  Windows: serial ports above COM9 can be used, and the port list goes up
+    to COM32.
+
+6.  The version shown on the main menu fits its space ("VirtualT 1.8").
+
 =====================
 v1.8 (webmany fork)
 =====================

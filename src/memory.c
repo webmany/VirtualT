@@ -1654,6 +1654,8 @@ void patch_vt_version(char* pMem, int size)
 	unsigned short		address;
 	char				oldString[15];
 	char				newString[40];
+	char				version[20];
+	char*				pDot;
 	int					c, srchLen, strLen;
 	int					found = FALSE;
 
@@ -1664,15 +1666,22 @@ void patch_vt_version(char* pMem, int size)
 	/* Test if VirtulalT version should replace (C) Micro***t text */
 	if (gShowVersion)
 	{
+		/* The copyright text has room for "VirtualT 1.8" only: show a
+		   version such as 1.8.1 as 1.8 there, not cut after its dot */
+		strcpy(version, VERSION);
+		if (strlen(version) > 3 && (pDot = strchr(version, '.')) != NULL &&
+				(pDot = strchr(pDot + 1, '.')) != NULL)
+			*pDot = 0;
+
 		if (gModel == MODEL_PC8201 || gModel == MODEL_PC8300)
 		{
-			sprintf(newString, " VirtualT %s ", VERSION);
+			sprintf(newString, " VirtualT %s ", version);
 			newString[14] = 0;
 			strcpy(oldString, "(C) Micro");
 		}
 		else
 		{
-			sprintf(newString, "VirtualT %s", VERSION);
+			sprintf(newString, "VirtualT %s", version);
 			newString[12] = 0;
 			strcpy(oldString, "(C)Micro");
 		}
