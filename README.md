@@ -140,6 +140,10 @@ On Linux, build from source (below).
 - **Disassembler crashes fixed.** Closing the Disassembler window crashed
   VirtualT, and the socket `dis` command crashed it on Windows (on Linux
   it sometimes dropped the socket connection).
+- **Console CPU spin fixed on Linux and macOS.** With the socket server
+  on and no console input (started from a script or a desktop launcher),
+  the console thread used a full CPU core and filled the log with
+  "Command line too long". It now stops reading when input ends.
 - **IDE New Project without a Projects folder.** On a fresh setup, *New
   Project* failed with "Unable to create directory"; it now creates the
   missing folders.
