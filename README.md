@@ -228,14 +228,12 @@ cmake --build build-win64 && cmake --install build-win64
 make WIN=64 FLTKWIN=$HOME/fltk-win64
 ```
 
-`FLTKWIN` defaults to `../fltk-win64` (or `../fltk-win32`). Objects go in
-`obj-win64` and `obj-win32`, apart from the native build's `obj`. The
+`FLTKWIN` defaults to `../fltk-win64` (or `../fltk-win32`). The programs
+go in `win64` or `win32` and the objects in `obj-win64` or `obj-win32`,
+apart from the native build's, so both can be built side by side. The
 programs link FLTK and the C/C++ runtime statically and need only DLLs
 that come with Windows, including the Universal C Runtime that Windows 10
 and 11 have built in.
-
-Both targets write `virtualt.exe` and `vt_client.exe` in the VirtualT
-folder, so copy them somewhere before building the other one.
 
 Built on Linux with MinGW-w64 GCC 16.2 and FLTK 1.4.5, and tested under
 Wine 11.22: Zork I through z100's test harness with REX 4.8 and REX 4.9,

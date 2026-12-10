@@ -11,9 +11,10 @@
 .SILENT:
 
 # Windows: "make WIN=64" or "make WIN=32" cross-compiles virtualt.exe and
-# vt_client.exe with MinGW-w64 (brew install mingw-w64) against an FLTK 1.4
-# built with the same compiler, found at FLTKWIN (default ../fltk-win64 or
-# ../fltk-win32).  Objects go in obj-win64 / obj-win32.
+# vt_client.exe into win64 or win32 with MinGW-w64 (brew install mingw-w64)
+# against an FLTK 1.4 built with the same compiler, found at FLTKWIN
+# (default ../fltk-win64 or ../fltk-win32).  Objects go in obj-win64 /
+# obj-win32.
 ifneq ($(WIN),)
 ifeq ($(WIN),64)
 WINTRIPLE	=	x86_64-w64-mingw32
@@ -38,6 +39,9 @@ SRCDIR		=	 src
 ifneq ($(WIN),)
 OBJDIR		=    obj-win$(WIN)
 DEPDIR		=    .dep-win$(WIN)
+# The .exe files go in win64 or win32, so the two builds don't overwrite
+# each other
+BINDIR		=    win$(WIN)
 else
 OBJDIR		=    obj
 DEPDIR		=    .dep
@@ -57,8 +61,8 @@ INCDIR		=	-I
 endif
 CFLAGS		+=	 $(INCDIR) $(SRCDIR)/FLU $(OPTIMIZE) $(DEBUG) -fsigned-char
 CPPFLAGS	+=	 $(INCDIR) $(SRCDIR) $(OPTIMIZE) $(DEBUG)
-VIRTUALT	=	 virtualt$(EXE)
-CLIENT		=	 vt_client$(EXE)
+VIRTUALT	=	 $(if $(BINDIR),$(BINDIR)/)virtualt$(EXE)
+CLIENT		=	 $(if $(BINDIR),$(BINDIR)/)vt_client$(EXE)
 ifndef CC
   CC		=    $(CROSS_COMPILE)gcc
 else
@@ -166,7 +170,7 @@ all:	init $(VIRTUALT) $(CLIENT)
 .PHONY: init
 init:
 	@mkdir -p $(DEPDIR)
-	@mkdir -p $(OBJDIR)
+	@mkdir -p $(OBJDIR) $(BINDIR)
 
 #Include our built dependencies
 -include $(DEPS)
@@ -245,6 +249,7 @@ clean:
 	@-rm -rf $(OBJDIR) $(DEPDIR)
 	@echo "Executables..."
 	-rm -f $(VIRTUALT) $(CLIENT)
+	$(if $(BINDIR),rmdir $(BINDIR) 2>/dev/null || true)
 
 # ================================================
 # Provide info for building FLTK

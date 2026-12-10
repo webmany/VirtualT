@@ -9,3 +9,5 @@ obj-win64/
 .dep-win64/
 /virtualt.exe
 /vt_client.exe
+/win32/
+/win64/
