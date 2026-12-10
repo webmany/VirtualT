@@ -170,6 +170,50 @@ On Linux, build from source (below).
     it).
   Writes go to the image file. Format, Search ID and Write ID aren't
   emulated.
+- **TDock VGA:** Ken Pettit's TDock driver and demos are in [tdock/](tdock/)
+  (see below). The TDock window's *View* menu, and *Emulation > Display >
+  TDock VGA* in the main window, have:
+  - its own size, 1x to 4x. Before, the window took its size from the
+    LCD's display size but always drew at 2x, and it set the LCD's drawing
+    offsets and pixel size to its own;
+  - 480x200 or 640x350. 640x350 draws the same 80x25 (or 40x25) screen
+    the way an EGA text screen looks, each character in an 8x14 cell, and
+    works with the existing driver.
+
+  Both are saved in the preferences. *Emulation > Display > TDock VGA >
+  Show Window* opens the TDock window before any output reaches it, or
+  after it was closed. The TDock also has its own copy of
+  the Model 100 font, read from the M100 ROM file (or the M102 one),
+  instead of reading it from the emulated model's ROM. Closing the TDock
+  window hides it until the next output to the TDock.
+
+## TDock VGA
+
+VirtualT emulates the TDock VGA, a color 80x25 screen for the Model 100
+and Tandy 102 that the computer drives through its printer port. Ken
+Pettit's driver for it, `TDOCK.CO` (beta, v0.1), and three demos are in
+[tdock/](tdock/) with his notes ([tdock/README.txt](tdock/README.txt)).
+The display size no longer has to be 2x, as his notes say. To use it on
+an emulated Model 100 or Tandy 102:
+
+1. Load `tdock.co` and the demos (`cchart.ba`, `cpall.ba`, `bkgnd.ba`)
+   with *File > Load file from HD*.
+2. In BASIC:
+
+   ```
+   CLEAR 256,62400
+   LOADM "TDOCK"
+   CALL 62400,1
+   ```
+
+3. `SCREEN 1,0` sends the screen to the TDock (`SCREEN 1,1` with the
+   function key line, `SCREEN 0` back to the LCD); `WIDTH 80` or `WIDTH 40`
+   sets the line length. The TDock window opens with the first output;
+   its *View* menu, or *Emulation > Display > TDock VGA*, sets its size
+   and 480x200 or 640x350.
+4. `RUN "CCHART"` shows all 256 colors, `RUN "CPALL"` the 216-color cube,
+   and `RUN "BKGND"` sets the colors by name (`help,0` lists the names).
+   Run the demos after `WIDTH 80`.
 
 ## Building on Linux
 

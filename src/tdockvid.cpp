@@ -79,6 +79,7 @@ extern RomDescription_t		gKC85_Desc;
 
 extern RomDescription_t		*gStdRomDesc;
 extern int					gRomSize;
+extern uchar				gSysROM[];
 extern int					gMaintCount;
 extern int					gOsDelay;
 }
@@ -192,6 +193,7 @@ VTTDockVid::VTTDockVid(int x, int y, int w, int h) :
     m_Colors[255] = gPixelColor;
 
 	MultFact = 2;
+	m_Mode = TDOCK_MODE_480X200;
 	DisplayMode = 1;
 	SolidChars = 0;
 	DispHeight = 64;
@@ -200,7 +202,111 @@ VTTDockVid::VTTDockVid(int x, int y, int w, int h) :
 	m_BezelTop = m_BezelLeft = m_BezelBottom = m_BezelRight = 0;
 	m_BezelTopH = m_BezelLeftW = m_BezelBottomH = m_BezelRightW = 0;
 
+    LoadFont();
     CalcScreenCoords();
+}
+
+/*
+=================================================================
+LoadFont:	The TDock has its own copy of the Model 100 character
+			generator, read from the M100 ROM file, so it doesn't
+			depend on the emulated model or on which ROM is active.
+			Without that file it falls back to the M102 ROM file, then
+			to the running ROM when that is a Model 100 or 102.
+=================================================================
+*/
+void VTTDockVid::LoadFont(void)
+{
+	static const int	models[2] = { MODEL_M100, MODEL_M102 };
+	char				file[512];
+	FILE*				fd;
+	int					c, ok;
+
+	for (c = 0; c < 2; c++)
+	{
+		get_rom_path(file, models[c]);
+		fd = fopen(file, "rb");
+		if (fd == NULL)
+			continue;
+		ok = fseek(fd, gM100_Desc.sCharTable, SEEK_SET) == 0 &&
+			fread(m_Font, 1, TDOCK_FONT_SIZE, fd) == TDOCK_FONT_SIZE;
+		fclose(fd);
+		if (ok)
+			return;
+	}
+
+	if (gModel == MODEL_M100 || gModel == MODEL_M102)
+		memcpy(m_Font, &gSysROM[gStdRomDesc->sCharTable], TDOCK_FONT_SIZE);
+	else
+		memset(m_Font, 0, TDOCK_FONT_SIZE);
+}
+
+/*
+=================================================================
+SetMode:	Selects 480x200 or 640x350.  The screen contents are
+			the same: the mode only changes how they're drawn.
+=================================================================
+*/
+void VTTDockVid::SetMode(int mode)
+{
+	m_Mode = mode == TDOCK_MODE_640X350 ? mode : TDOCK_MODE_480X200;
+	redraw();
+}
+
+/*
+=================================================================
+PixX, PixW, PixY:	Map a TDock pixel to the window.  In 640x350
+	each 6-pixel character cell is drawn 8 wide: its 5 glyph columns
+	1 pixel each and the spacing column 3 (so blocks and reverse
+	video stay solid), and each 8-row line 14 high: rows 3 and 7
+	(the font's middle bar and descender rows) 1 pixel, the others 2.
+	In 40 column mode a character is 12 pixels wide and is drawn 16.
+=================================================================
+*/
+static const int	gCell80X[7] = { 0, 1, 2, 3, 4, 5, 8 };
+static const int	gCell40X[13] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 16 };
+static const int	gCellY[9] = { 0, 2, 4, 6, 7, 9, 11, 13, 14 };
+
+int VTTDockVid::PixX(int x)
+{
+	if (m_Mode == TDOCK_MODE_480X200)
+		return x * MultFact + gXoffset;
+	if (m_Width == 40)
+		return ((x / 12) * 16 + gCell40X[x % 12]) * MultFact + gXoffset;
+	return ((x / 6) * 8 + gCell80X[x % 6]) * MultFact + gXoffset;
+}
+
+int VTTDockVid::PixW(int x)
+{
+	if (m_Mode == TDOCK_MODE_480X200)
+		return MultFact;
+	if (m_Width == 40)
+		return (gCell40X[x % 12 + 1] - gCell40X[x % 12]) * MultFact;
+	return (gCell80X[x % 6 + 1] - gCell80X[x % 6]) * MultFact;
+}
+
+int VTTDockVid::PixY(int y)
+{
+	if (m_Mode == TDOCK_MODE_480X200)
+		return y * MultFact + gYoffset;
+	return ((y / 8) * 14 + gCellY[y % 8]) * MultFact + gYoffset;
+}
+
+/*
+=================================================================
+SetMultFact:	Sets the size of the TDock's pixels.  The TDock
+				window has its own size setting, apart from the LCD's.
+=================================================================
+*/
+void VTTDockVid::SetMultFact(int mult)
+{
+	if (mult < 1)
+		mult = 1;
+	if (mult > 4)
+		mult = 4;
+	MultFact = mult;
+	CalcScreenCoords();
+	redraw();
 }
 
 VTTDockVid::~VTTDockVid()
@@ -233,8 +339,7 @@ __inline void VTTDockVid::drawpixel(int x, int y, int color)
 	// Check if the pixel color is black and draw if it is
 	if (color)
     {
-		fl_rectf(x*MultFact + gXoffset,y*MultFact + gYoffset,
-		    gRectsize, gRectsize);
+		fl_rectf(PixX(x), PixY(y), PixW(x), PixH(y));
     }
 }
 
@@ -245,26 +350,14 @@ Calculate the xoffset, yoffset, border locations, etc.
 */
 void VTTDockVid::CalcScreenCoords(void)
 {
-	// Calculatet the pixel rectangle size
-	::gRectsize = MultFact;
-	if (::gRectsize == 0)
-		::gRectsize = 1;
-
-	// Calculate xoffset and yoffset
-	if (Fullscreen)
-	{
-		::gXoffset = parent()->w() / 2 - 240 * MultFact;
-		::gYoffset = (parent()->h() - MENU_HEIGHT - 20 - 200 * MultFact) / 3 + MENU_HEIGHT+1;
-	}
-	else
-	{
-		::gXoffset = 5;
-		::gYoffset = MENU_HEIGHT+5;
-	}
-
-	gRectsize = ::gRectsize;
-	gXoffset = ::gXoffset;
-	gYoffset = ::gYoffset;
+	// Calculate the pixel rectangle size and the offsets.  These are the
+	// TDock's own: the LCD's globals of the same names belong to the main
+	// window, and setting them here drew the LCD at the TDock's size.
+	gRectsize = MultFact;
+	if (gRectsize == 0)
+		gRectsize = 1;
+	gXoffset = x() + 5;
+	gYoffset = y() + 5;
 
 	// If the display is framed, then calculate the frame coords
     
@@ -491,8 +584,7 @@ void VTTDockVid::draw_pixels()
             if ((line & 0x07) == 0)
             {
                 fl_color(m_BackgroundColor);
-                fl_rectf(x*MultFact + gXoffset,line*MultFact + 
-                    gYoffset,gRectsize,8*MultFact);
+                fl_rectf(PixX(x), PixY(line), PixW(x), PixY(line + 8) - PixY(line));
             }
             if (value == 0)
                 continue;
@@ -551,8 +643,7 @@ void VTTDockVid::SetByte(int line, int col, uchar value)
     window()->make_current();
 
     fl_color(m_BackgroundColor);
-    fl_rectf(col*MultFact + gXoffset, y*MultFact + 
-        gYoffset, gRectsize,MultFact<<3);
+    fl_rectf(PixX(col), PixY(y), PixW(col), PixY(y + 8) - PixY(y));
 
     if (value == 0)
         return;
@@ -885,7 +976,7 @@ void VTTDockVid::WriteData(uchar data)
         if (m_CurY >= 200)
             Scroll();
 
-        addr = gStdRomDesc->sCharTable;
+        addr = 0;		/* m_Font is the character generator */
         if (data > 127)
             mem_index = addr + (128 - ' ') * 5 + (data - 128)*6;
         else
@@ -901,19 +992,19 @@ void VTTDockVid::WriteData(uchar data)
             {
                 if (m_Width == 40)
                 {
-                    SetByte(line, column, ~gSysROM[mem_index]);
+                    SetByte(line, column, ~m_Font[mem_index]);
                     column++;
                 }
-                SetByte(line, column, ~gSysROM[mem_index++]);
+                SetByte(line, column, ~m_Font[mem_index++]);
             }
             else
             {
                 if (m_Width == 40)
                 {
-                    SetByte(line, column, gSysROM[mem_index]);
+                    SetByte(line, column, m_Font[mem_index]);
                     column++;
                 }
-                SetByte(line, column, gSysROM[mem_index++]);
+                SetByte(line, column, m_Font[mem_index++]);
             }
             column++;
         }
@@ -925,17 +1016,17 @@ void VTTDockVid::WriteData(uchar data)
             {
                 if (m_Width == 40)
                 {
-                    SetByte(line, column, ~gSysROM[mem_index]);
+                    SetByte(line, column, ~m_Font[mem_index]);
                 }
-                SetByte(line, column, ~gSysROM[mem_index++]);
+                SetByte(line, column, ~m_Font[mem_index++]);
             }
             else
             {
                 if (m_Width == 40)
                 {
-                    SetByte(line, column, gSysROM[mem_index]);
+                    SetByte(line, column, m_Font[mem_index]);
                 }
-                SetByte(line, column, gSysROM[mem_index++]);
+                SetByte(line, column, m_Font[mem_index++]);
             }
         }
         else 

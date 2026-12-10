@@ -40,6 +40,16 @@
 #endif
 
 #ifdef __cplusplus
+// The Model 100 character generator: 96 characters (20h-7Fh) of 5 bytes,
+// then 128 (80h-FFh) of 6 bytes
+#define TDOCK_FONT_SIZE         (96 * 5 + 128 * 6)
+
+// Display modes.  The TDock's screen is always 80x25 (or 40x25) characters
+// of 6x8 pixels, 480x200.  640x350 shows it the way an EGA text screen
+// looks: each character in an 8x14 cell.
+#define TDOCK_MODE_480X200      0
+#define TDOCK_MODE_640X350      1
+
 
 #define ESC_ERASE_SCREEN        0x6A    /* j */
 #define ESC_ERASE_EOL           0x4B    /* K */
@@ -80,6 +90,10 @@ public:
 	virtual void	WriteData(unsigned char data);
 
 	virtual void	Clear(void);
+	void			SetMultFact(int mult);	// Pixel size (1-4), TDock's own setting
+	void			SetMode(int mode);		// TDOCK_MODE_480X200 or TDOCK_MODE_640X350
+	static int		WindowW(int mult, int mode) { return (mode ? 640 : 480) * mult + 10; }
+	static int		WindowH(int mult, int mode) { return (mode ? 350 : 200) * mult + 10; }
 
 	int				MultFact;
 	int				DisplayMode;
@@ -125,6 +139,13 @@ protected:
 
 	int				m_MyFocus;
 	uchar			pixdata[200][480];
+	void			LoadFont(void);
+	int				m_Mode;					// TDOCK_MODE_480X200 or TDOCK_MODE_640X350
+	int				PixX(int x);			// Window position and size of TDock pixel
+	int				PixW(int x);			//   column x, and of pixel row y, for the
+	int				PixY(int y);			//   current mode and size
+	int				PixH(int y) { return PixY(y + 1) - PixY(y); }
+	uchar			m_Font[TDOCK_FONT_SIZE];	// TDock's own copy of the Model 100 font
 
     int             m_CurX, m_CurY;
     int             m_Cursor;

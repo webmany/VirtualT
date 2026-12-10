@@ -2,11 +2,6 @@ This is a list of things that I still want to add / improve in VirtualT
 in no specfic order.
 
 
-- Update TDock VGA so that it pulls in the M100 ROM and doesn't depen on the M100
-  ROM being active.
-
-- Update TDock VGA so it has selectable resolution mode (480x200 and 640x350).
-
 - Add a Font Editor for TDock VGA.
 
 - Add ability to support more than one active emulation.

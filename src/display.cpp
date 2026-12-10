@@ -69,6 +69,7 @@
 #include "remote.h"
 #include "tpddserverlog.h"
 #include "serial.h"
+#include "tdock.h"
 #include <FL/fl_draw.H>
 
 extern "C" void vt_set_window_icon(void);
@@ -1135,6 +1136,52 @@ cb_colors:	This routine creates a dialog box for
 selecting the main display colors.
 =======================================================
 */
+/*
+============================================================================
+Emulation > Display > TDock VGA: the same settings as the TDock window's
+View menu
+============================================================================
+*/
+static void cb_tdock_show(Fl_Widget* w, void*)
+{
+	tdock_show();
+}
+
+static void cb_tdock_mult(Fl_Widget* w, void* pMult)
+{
+	tdock_set_mult((int) (fl_intptr_t) pMult);
+}
+
+static void cb_tdock_mode(Fl_Widget* w, void* pMode)
+{
+	tdock_set_mode((int) (fl_intptr_t) pMode);
+}
+
+extern Fl_Menu_Item menuitems[];
+
+/* Called by the TDock code whenever its size or mode changes */
+void tdock_update_main_menu(int mult, int mode)
+{
+	int		i;
+
+	for (i = 0; menuitems[i].callback_ != cb_tdock_mult; i++)
+		;
+	for (int c = 0; c < 4; c++, i++)
+	{
+		if (c + 1 == mult)
+			menuitems[i].set();
+		else
+			menuitems[i].clear();
+	}
+	for (int c = 0; c < 2; c++, i++)
+	{
+		if (c == mode)
+			menuitems[i].set();
+		else
+			menuitems[i].clear();
+	}
+}
+
 void cb_display_colors (Fl_Widget* w, void*)
 {
 	gDisplayColors = new Fl_Double_Window(330, 170, "Display Colors");
@@ -1391,6 +1438,10 @@ Fl_Menu_Item	gLeftClickQuadMenu[] = {
 	{ 0 }
 };
 
+static void cb_tdock_show(Fl_Widget* w, void*);
+static void cb_tdock_mult(Fl_Widget* w, void* pMult);
+static void cb_tdock_mode(Fl_Widget* w, void* pMode);
+
 Fl_Menu_Item menuitems[] = {
   { "&File", 0, 0, 0, FL_SUBMENU },
 	{ "Load file from HD",     0, cb_LoadFromHost, 0 },
@@ -1431,7 +1482,16 @@ Fl_Menu_Item menuitems[] = {
 		{ "Fullscreen",  0, cb_fullscreen, (void *) 5, FL_MENU_RADIO | FL_MENU_DIVIDER},
 		{ "Framed",  0, cb_framed, (void *) 1, FL_MENU_TOGGLE|FL_MENU_VALUE },
 		{ "Solid Chars",  0, cb_solidchars, (void *) 1, FL_MENU_TOGGLE | FL_MENU_DIVIDER},
-		{ "Display Colors",  0, cb_display_colors, 0, 0 },
+		{ "Display Colors",  0, cb_display_colors, 0, FL_MENU_DIVIDER },
+		{ "TDock VGA", 0, 0, 0, FL_SUBMENU },
+			{ "Show Window",  0, cb_tdock_show, 0, FL_MENU_DIVIDER },
+			{ "Size 1x",  0, cb_tdock_mult, (void *) 1, FL_MENU_RADIO },
+			{ "Size 2x",  0, cb_tdock_mult, (void *) 2, FL_MENU_RADIO | FL_MENU_VALUE },
+			{ "Size 3x",  0, cb_tdock_mult, (void *) 3, FL_MENU_RADIO },
+			{ "Size 4x",  0, cb_tdock_mult, (void *) 4, FL_MENU_RADIO | FL_MENU_DIVIDER },
+			{ "480x200",  0, cb_tdock_mode, (void *) 0, FL_MENU_RADIO | FL_MENU_VALUE },
+			{ "640x350",  0, cb_tdock_mode, (void *) 1, FL_MENU_RADIO },
+			{ 0 },
 		{ 0 },
 	{ "Peripheral Setup...",     0, cb_PeripheralSetup, 0, 0 },
 #ifdef	__APPLE__
@@ -2344,6 +2404,9 @@ void init_display(void)
 			mIndex++;
         menuitems[mIndex].flags=FL_MENU_TOGGLE;
 	}
+
+	/* TDock VGA size and mode */
+	tdock_update_main_menu(tdock_get_mult(), tdock_get_mode());
 
 	/*
 	==================================================

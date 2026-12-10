@@ -45,6 +45,14 @@ extern "C"
 void            tdock_init(void);
 unsigned char	tdock_read(void);
 void			tdock_write(unsigned char device, unsigned char data);
+void            tdock_show(void);
+void            tdock_set_mult(int mult);
+void            tdock_set_mode(int mode);
+int             tdock_get_mult(void);
+int             tdock_get_mode(void);
+
+/* In display.cpp: puts the TDock settings in the main window's menu */
+void            tdock_update_main_menu(int mult, int mode);
 #ifdef __cplusplus
 }
 

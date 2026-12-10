@@ -66,27 +66,163 @@ int strcasecmp(const char* s1, const char* s2);
 #endif
 }
 
-extern int MultFact;
+extern Fl_Preferences virtualt_prefs;
 static VTTDockVid*      gpDisp = NULL;
 static Fl_Window*       gpExtWin = NULL;
 static Fl_Menu_Bar*     gpExtMenu = NULL;
+static int              gTDockMult = 2;     /* TDock's own pixel size, 1-4 */
+static int              gTDockMode = TDOCK_MODE_480X200;
+
+static void cb_tdock_size(Fl_Widget* w, void* pSize);
+static void cb_tdock_mode(Fl_Widget* w, void* pMode);
+static void cb_tdock_close(Fl_Widget* w, void*);
 
 static Fl_Menu_Item menuitems[] = {
-  { "&File", 0, 0, 0, FL_SUBMENU },
-     { "&Open", 0, 0, 0 },
-     { 0 },
-  { "&Emulation",         0, 0,  0, FL_SUBMENU },
-     { "&Some Option",    0, 0,  0 },
-     { 0 },
-  { "&Tools", 0, 0, 0, FL_SUBMENU },
-     { "&Assembler", 0, 0, 0, 0 },
-     { 0 },
-  { "&Help", 0, 0, 0, FL_SUBMENU}, // | FL_MENU_DIVIDER},
-     { "&About", 0, 0, 0, 0 },
+  { "&View", 0, 0, 0, FL_SUBMENU },
+     { "Size &1x", 0, cb_tdock_size, (void *) 1, FL_MENU_RADIO },
+     { "Size &2x", 0, cb_tdock_size, (void *) 2, FL_MENU_RADIO },
+     { "Size &3x", 0, cb_tdock_size, (void *) 3, FL_MENU_RADIO },
+     { "Size &4x", 0, cb_tdock_size, (void *) 4, FL_MENU_RADIO | FL_MENU_DIVIDER },
+     { "&480x200", 0, cb_tdock_mode, (void *) TDOCK_MODE_480X200, FL_MENU_RADIO },
+     { "&640x350", 0, cb_tdock_mode, (void *) TDOCK_MODE_640X350, FL_MENU_RADIO },
      { 0 },
   { 0 }
 };
 
+/*
+============================================================================
+Sizes the TDock window and display for gTDockMult
+============================================================================
+*/
+static void tdock_size_window(void)
+{
+    int     w = VTTDockVid::WindowW(gTDockMult, gTDockMode);
+    int     h = VTTDockVid::WindowH(gTDockMult, gTDockMode);
+    int     c;
+
+    for (c = 0; c < 4; c++)
+    {
+        if (c + 1 == gTDockMult)
+            menuitems[1 + c].set();
+        else
+            menuitems[1 + c].clear();
+    }
+    for (c = 0; c < 2; c++)
+    {
+        if (c == gTDockMode)
+            menuitems[5 + c].set();
+        else
+            menuitems[5 + c].clear();
+    }
+
+    tdock_update_main_menu(gTDockMult, gTDockMode);
+    if (gpExtWin == NULL)
+        return;
+
+    gpExtWin->size(w, h + MENU_HEIGHT);
+    gpExtMenu->resize(0, 0, w, MENU_HEIGHT - 2);
+    gpDisp->resize(0, MENU_HEIGHT, w, h);
+    gpDisp->SetMode(gTDockMode);
+    gpDisp->SetMultFact(gTDockMult);
+    gpExtWin->redraw();
+}
+
+/*
+============================================================================
+View menu: TDock window size.  This is the TDock's own setting, apart from
+the LCD's display size.
+============================================================================
+*/
+static void cb_tdock_size(Fl_Widget* w, void* pSize)
+{
+    tdock_set_mult((int) (fl_intptr_t) pSize);
+}
+
+/*
+============================================================================
+View menu: 480x200, or 640x350 with each character in an 8x14 cell
+============================================================================
+*/
+static void cb_tdock_mode(Fl_Widget* w, void* pMode)
+{
+    tdock_set_mode((int) (fl_intptr_t) pMode);
+}
+
+/*
+============================================================================
+Settings, also used by the main window's Emulation > Display > TDock VGA menu
+============================================================================
+*/
+static void tdock_load_prefs(void)
+{
+    static int  loaded = 0;
+
+    if (loaded)
+        return;
+    loaded = 1;
+    virtualt_prefs.get("TDock_MultFact", gTDockMult, 2);
+    if (gTDockMult < 1 || gTDockMult > 4)
+        gTDockMult = 2;
+    virtualt_prefs.get("TDock_Mode", gTDockMode, TDOCK_MODE_480X200);
+    if (gTDockMode != TDOCK_MODE_640X350)
+        gTDockMode = TDOCK_MODE_480X200;
+}
+
+int tdock_get_mult(void)
+{
+    tdock_load_prefs();
+    return gTDockMult;
+}
+
+int tdock_get_mode(void)
+{
+    tdock_load_prefs();
+    return gTDockMode;
+}
+
+void tdock_set_mult(int mult)
+{
+    tdock_load_prefs();
+    if (mult < 1 || mult > 4)
+        return;
+    gTDockMult = mult;
+    virtualt_prefs.set("TDock_MultFact", gTDockMult);
+    tdock_size_window();
+}
+
+void tdock_set_mode(int mode)
+{
+    tdock_load_prefs();
+    if (mode != TDOCK_MODE_480X200 && mode != TDOCK_MODE_640X350)
+        return;
+    gTDockMode = mode;
+    virtualt_prefs.set("TDock_Mode", gTDockMode);
+    tdock_size_window();
+}
+
+/*
+============================================================================
+Shows the TDock window, creating it if no output has come yet
+============================================================================
+*/
+void tdock_show(void)
+{
+    if (gpDisp == NULL)
+        tdock_init();
+    else
+        gpExtWin->show();
+}
+
+/*
+============================================================================
+Closing the window turns the "monitor" off: it shows again with the next
+output to the TDock.
+============================================================================
+*/
+static void cb_tdock_close(Fl_Widget* w, void*)
+{
+    gpExtWin->hide();
+}
 
 /*
 ============================================================================
@@ -95,7 +231,11 @@ TDock C init routine
 */
 void tdock_init (void)
 {
-	gpExtWin = new Fl_Window((480)*MultFact+10, 200*MultFact+MENU_HEIGHT+10, "VirtualT's TDock VGA Emulation");
+    tdock_load_prefs();
+
+	gpExtWin = new Fl_Window(VTTDockVid::WindowW(gTDockMult, gTDockMode),
+        VTTDockVid::WindowH(gTDockMult, gTDockMode) + MENU_HEIGHT, "VirtualT's TDock VGA Emulation");
+    gpExtWin->callback(cb_tdock_close);
 
     /* Create a Menu bar in the window */
 	gpExtMenu = new Fl_Menu_Bar(0, 0, gpExtWin->w(), MENU_HEIGHT-2);
@@ -105,6 +245,7 @@ void tdock_init (void)
     gpDisp = new VTTDockVid(0, MENU_HEIGHT, gpExtWin->w(), gpExtWin->h() - MENU_HEIGHT);
 
     gpExtWin->end();
+    tdock_size_window();
     gpExtWin->show();
 }
 
@@ -117,6 +258,8 @@ void tdock_write(unsigned char device, unsigned char data)
 {
     if (gpDisp == NULL)
         tdock_init();
+    else if (!gpExtWin->shown())
+        gpExtWin->show();
 
     if (device == 1 && gpDisp)
         gpDisp->WriteData(data);
