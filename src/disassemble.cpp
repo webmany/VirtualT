@@ -886,6 +886,10 @@ VTDis::VTDis(int x, int y, const char *title) :
 	m_BaseAddress = 0;
 	m_WantComments = 0;
 	m_pFindDlg = NULL;
+	m_pTd = NULL;
+	m_pTextViewer = NULL;
+	m_pDisType = NULL;
+	m_pRom = NULL;
 }
 
 /*
@@ -901,6 +905,10 @@ VTDis::VTDis() :
 	m_BaseAddress = 0;
 	m_WantComments = 0;
 	m_pFindDlg = NULL;
+	m_pTd = NULL;
+	m_pTextViewer = NULL;
+	m_pDisType = NULL;
+	m_pRom = NULL;
 }
 
 /*
@@ -920,13 +928,18 @@ Disassembler Class Definition - empty constructor
 */
 VTDis::~VTDis()
 {
-	delete m_pTd;
+	// The disassembler window sets m_pTd and m_pTextViewer to the same
+	// editor, a child of this window.  Delete each editor once (that also
+	// takes it out of the window, so the window doesn't delete it again),
+	// then the text buffer, which the editor doesn't free.
+	My_Text_Buffer	*pBuf = m_pTextViewer != NULL ? m_pTextViewer->buffer() : NULL;
 
-    if (m_pTextViewer != NULL)
-    {
-        delete m_pTextViewer->buffer();
-        delete m_pTextViewer;
-    }
+	if (m_pTd != NULL && m_pTd != m_pTextViewer)
+		delete m_pTd;
+	if (m_pTextViewer != NULL)
+		delete m_pTextViewer;
+	if (pBuf != NULL)
+		delete pBuf;
 
 	// Delete the find dialog
 	if (m_pFindDlg != NULL)

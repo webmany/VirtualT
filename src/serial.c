@@ -1450,7 +1450,7 @@ int ser_get_flags(unsigned char *flags)
 			}
 
 			ReleaseMutex(sp.hReadMutex);
-			(void *) modem_status;
+			(void) modem_status;
 
 		#else
 		{

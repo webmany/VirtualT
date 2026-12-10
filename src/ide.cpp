@@ -2766,7 +2766,30 @@ void VT_Ide::NewProject(void)
 		m_ActivePrj->m_RootPath = m_ActivePrj->m_RootPath + (char *) "/";
 
 	m_ActivePrj->m_RootPath = m_ActivePrj->m_RootPath + m_ActivePrj->m_Name;
-	
+
+	// Create the folders above the project directory if they don't exist
+	// yet (the default location's "Projects" folder on a fresh setup).
+	// Errors are left to the project directory's own check below.
+	{
+		char	parent[512];
+		char	*p;
+
+		strncpy(parent, (const char *) m_ActivePrj->m_RootPath, sizeof(parent) - 1);
+		parent[sizeof(parent) - 1] = '\0';
+		for (p = strchr(parent + 1, '/'); p != NULL; p = strchr(p + 1, '/'))
+		{
+			if (p[-1] == ':')		// a drive's root, such as "C:/"
+				continue;
+			*p = '\0';
+#ifdef _WIN32
+			_mkdir(parent);
+#else
+			mkdir(parent, 0755);
+#endif
+			*p = '/';
+		}
+	}
+
 	// Try to create the project directory
 #ifdef _WIN32
 	if (_mkdir((const char *) m_ActivePrj->m_RootPath) != 0)

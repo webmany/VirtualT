@@ -43,7 +43,7 @@ using namespace std;
 #include <algorithm>
 
 #ifdef WIN32
-#include <Windows.h>
+#include <windows.h>
 #include <cctype>
 #include <conio.h>
 #else

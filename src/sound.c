@@ -108,7 +108,7 @@ static HWAVEOUT			hOutput;
 /*
 * function prototypes
 */ 
-static void CALLBACK	sound_waveout_proc(HWAVEOUT, UINT, DWORD, DWORD, DWORD);
+static void CALLBACK	sound_waveout_proc(HWAVEOUT, UINT, DWORD_PTR, DWORD_PTR, DWORD_PTR);
 static WAVEHDR*			sound_allocate_blocks(int size, int count);
 static void				sound_free_blocks(WAVEHDR* blockArray);
 static void				sound_write_audio(HWAVEOUT hWaveOut, LPSTR data, int size);
@@ -135,7 +135,7 @@ sound_waveout_proc:	Callback routine called when a buffer is done being
 ========================================================================
 */
 static void CALLBACK sound_waveout_proc(HWAVEOUT hWaveOut, UINT uMsg, 
-	DWORD dwInstance, DWORD dwParam1, DWORD dwParam2)
+	DWORD_PTR dwInstance, DWORD_PTR dwParam1, DWORD_PTR dwParam2)
 {
     /* pointer to free block counter */
     int* freeBlockCounter = (int*)dwInstance;
@@ -267,7 +267,7 @@ BOOL sound_open_output(void)
 	wf.nAvgBytesPerSec = wf.nSamplesPerSec * wf.nBlockAlign ;
 
 	/* Try to open the Wave output device */
-	waveOutOpen (&hOutput, WAVE_MAPPER, &wf, (DWORD) sound_waveout_proc, 
+	waveOutOpen (&hOutput, WAVE_MAPPER, &wf, (DWORD_PTR) sound_waveout_proc, 
 		(DWORD_PTR) &waveFreeBlockCount, CALLBACK_FUNCTION) ;
 	if (hOutput == NULL) 
 		return FALSE ;
