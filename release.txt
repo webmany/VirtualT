@@ -6,6 +6,23 @@ VirtualT Release.txt
 This file lists the changes and additions for each of the versions of VirtualT since v0.3
 
 =====================
+v1.8.1 (webmany fork)
+=====================
+
+1.  Built-in TPDD server: sector access from an optional disk image in the dl2
+    emulator's formats (.pdd1: TPDD1 with FDC mode; .pdd2: TPDD2 sector cache),
+    set in the server's Configure window.
+
+2.  Built-in TPDD server fixes: Seek passed its arguments to fseek the wrong way
+    round, and Dir find first / next sent an extra blank entry after the last
+    file.
+
+3.  Console: stops reading stdin at end of input instead of spinning.
+
+4.  Windows fixes from testing under Wine; Disassembler and IDE crash fixes.
+    Windows builds go in win64/ and win32/.
+
+=====================
 v1.8 (webmany fork)
 =====================
 

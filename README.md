@@ -4,7 +4,7 @@ VirtualT emulates the Tandy TRS-80 Model 100, Tandy 102, Tandy 200,
 NEC PC-8201A, PC-8300, Kyotronic KC-85 and Olivetti M10 laptops, with an IDE, assembler,
 debugger, peripheral emulation and a socket interface for remote control.
 It was written by Ken Pettit; version 1.7 (2015) is the last upstream
-release, and this fork is version 1.8. The full manual is in [doc/](doc/) and the change history in
+release, and this fork is version 1.8.1. The full manual is in [doc/](doc/) and the change history in
 [release.txt](release.txt).
 
 This fork keeps VirtualT building and running on current Linux, macOS and
@@ -14,9 +14,9 @@ Windows and adds REX# support.
 
 The [releases page](https://github.com/webmany/VirtualT/releases) has:
 
-- `VirtualT-1.8-macos-universal.zip`: macOS 11 or later, Apple silicon
+- `VirtualT-1.8.1-macos-universal.zip`: macOS 11 or later, Apple silicon
   and Intel;
-- `VirtualT-1.8-windows-x64.zip` and `VirtualT-1.8-windows-x86.zip`:
+- `VirtualT-1.8.1-windows-x64.zip` and `VirtualT-1.8.1-windows-x86.zip`:
   64-bit and 32-bit Windows. These are new: they have been tested under
   Wine on Linux but not yet on Windows itself; please report problems.
 
@@ -25,7 +25,7 @@ start VirtualT from that folder, since VirtualT keeps its ROM, RAM and
 flash files in the folder it is started from:
 
 ```bash
-cd VirtualT-1.8-macos-universal
+cd VirtualT-1.8.1-macos-universal
 ./virtualt
 ```
 
@@ -33,7 +33,7 @@ The macOS binaries are ad-hoc signed, not notarized. If macOS blocks them
 after the download, clear the quarantine flag once:
 
 ```bash
-xattr -dr com.apple.quarantine VirtualT-1.8-macos-universal
+xattr -dr com.apple.quarantine VirtualT-1.8.1-macos-universal
 ```
 
 The Windows programs aren't signed either, so Windows SmartScreen may warn
