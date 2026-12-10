@@ -49,6 +49,7 @@ using namespace std;
 #else
 #include <pthread.h>
 #include <unistd.h>
+#include <errno.h>
 #endif
 
 #include "VirtualT.h"
@@ -3309,6 +3310,20 @@ void* console_control(void* pArg)
 #else
 		// Get next character
 		int ch = fgetc(stdin);
+
+		// At the end of input (stdin closed or /dev/null, as when started
+		// from a desktop launcher or a script) fgetc returns EOF at once
+		// every time, so stop reading the console instead of spinning.
+		// A read cut short by a signal is retried.
+		if (ch == EOF)
+		{
+			if (ferror(stdin) && errno == EINTR)
+			{
+				clearerr(stdin);
+				continue;
+			}
+			break;
+		}
 
 		// Validate command length
 		if (cmdLen < sizeof(cmdLine)-1)
