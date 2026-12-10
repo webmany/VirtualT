@@ -1166,8 +1166,11 @@ void VTTpddServerLog::SavePreferences(void)
 	Fl_Preferences g(virtualt_prefs, "TpddServerLog_Group");
 
 	// Save window location
-	g.set("x", x());
-	g.set("y", y());
+	if (!vt_on_wayland())	// Wayland doesn't tell where the window is
+	{
+		g.set("x", x());
+		g.set("y", y());
+	}
 	g.set("w", w());
 	g.set("h", h());
 

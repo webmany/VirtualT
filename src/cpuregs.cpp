@@ -3243,8 +3243,11 @@ Load user preferences
 void VTCpuRegs::SavePrefs(void)
 {
 	virtualt_prefs.set("CpuRegs_autoScroll", m_autoScroll);
-	virtualt_prefs.set("CpuRegs_x", x());
-	virtualt_prefs.set("CpuRegs_y", y());
+	if (!vt_on_wayland())	// Wayland doesn't tell where the window is
+	{
+		virtualt_prefs.set("CpuRegs_x", x());
+		virtualt_prefs.set("CpuRegs_y", y());
+	}
 	virtualt_prefs.set("CpuRegs_w", w());
 	virtualt_prefs.set("CpuRegs_h", h());
 	virtualt_prefs.set("CpuRegs_traceCount", m_traceCount);

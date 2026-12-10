@@ -3739,8 +3739,11 @@ static void memedit_save_prefs(void)
 	char		model[16];
 	Fl_Preferences g(virtualt_prefs, "MemEdit_Group");
 
-	g.set("x", memedit_win->x());
-	g.set("y", memedit_win->y());
+	if (!vt_on_wayland())	// Wayland doesn't tell where the window is
+	{
+		g.set("x", memedit_win->x());
+		g.set("y", memedit_win->y());
+	}
 	g.set("w", memedit_win->w());
 	g.set("h", memedit_win->h());
 

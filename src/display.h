@@ -57,6 +57,7 @@ void			enable_tpdd_log_menu(int bEnabled);
 #ifdef __cplusplus
 void			collapse_window(Fl_Window* pWin);
 void			expand_window(Fl_Window* pWin, int newx, int newy, int neww, int newh);
+int				vt_on_wayland(void);
 #endif
 
 typedef int 	(*get_key_t)(int);

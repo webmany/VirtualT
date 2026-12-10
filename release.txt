@@ -27,6 +27,9 @@ v1.8.1 (webmany fork)
 
 6.  The version shown on the main menu fits its space ("VirtualT 1.8").
 
+7.  Linux: runs as a native Wayland program; no window animations or saved
+    window positions there.
+
 =====================
 v1.8 (webmany fork)
 =====================

@@ -201,6 +201,14 @@ On Linux, build from source (below).
   copyright notice was, which has room for "VirtualT 1.8" only; 1.8.1 was
   cut to "1.8." on the PC-8201. A version such as 1.8.1 now shows as 1.8
   there.
+- **Wayland on Linux.** Built with an FLTK 1.4 that has Wayland support
+  (as distributions package it), VirtualT runs as a native Wayland
+  program on a Wayland desktop; `FLTK_BACKEND=x11` runs it through
+  XWayland instead. On Wayland the debug windows open and close without
+  the resize animation, which Wayland can't show (a program can't place
+  its windows there), and closing them no longer saves position 0,0 over
+  the one saved under X11. The app menu matches the windows to
+  `virtualt.desktop` by their app ID, `virtualt`.
 
 ## TDock VGA
 

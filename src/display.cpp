@@ -322,7 +322,10 @@ void collapse_window(Fl_Window* pWin)
 	int		steps = 10, c;
 
 #if !defined(__APPLE__)
-	// Shrink the window to nothingness...
+	// Shrink the window to nothingness (not on Wayland, where a window
+	// can't be moved and would only jump in size)...
+	if (!vt_on_wayland())
+	{
 	newx = MainWin->x() + MainWin->w()/4;
 	newy = MainWin->y() + MainWin->h()/4;
 	neww = 50;
@@ -336,6 +339,7 @@ void collapse_window(Fl_Window* pWin)
 	{
 		pWin->resize(pWin->x()+dx, pWin->y()+dy, pWin->w()+dw, pWin->h()+dh);
 		Fl::check();
+	}
 	}
 #endif
 
@@ -353,6 +357,14 @@ void expand_window(Fl_Window* pWin, int newx, int newy, int neww, int newh)
 {
 	int dx, dy, dw, dh;
 	int	c, steps = 9;
+
+	// On Wayland the window can't be moved, so just show it at its size
+	if (vt_on_wayland())
+	{
+		pWin->resize(newx, newy, neww, newh);
+		pWin->show();
+		return;
+	}
 
 #if !defined(__APPLE__)
 	pWin->hide();

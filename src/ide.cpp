@@ -329,8 +329,11 @@ void Ide_SavePrefs(void)
 	// Save window parameters to preferences
 	if (save_window_size)
 	{
-		virtualt_prefs.set("IdeX", gpIde->x());
-		virtualt_prefs.set("IdeY", gpIde->y());
+		if (!vt_on_wayland())	// Wayland doesn't tell where the window is
+		{
+			virtualt_prefs.set("IdeX", gpIde->x());
+			virtualt_prefs.set("IdeY", gpIde->y());
+		}
 		virtualt_prefs.set("IdeW", gpIde->w());
 		virtualt_prefs.set("IdeH", gpIde->h());
 		int ideTabHeight = gpIde->h() - gpIde->SpliterHeight();
