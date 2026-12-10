@@ -2785,6 +2785,86 @@ void T100_Disp::HandleSimkey(void)
 
 /*
 ==========================================================================
+Keys whose key-up never comes.  Some programs that send keys to the window
+(automation and remote-control tools) send a key-down for each character
+but no key-up, so the key stayed down in the emulated keyboard and the ROM
+repeated it.  While a key is down, check every 0.1 s, and send the key-up
+when the host says the key is up and no key-down (or auto-repeat) has come
+for it in the last half second.  A key that is really held gets the host's
+auto-repeat, so it stays down.
+==========================================================================
+*/
+static int		gHostKeyDown[128];		/* FLTK key, for keys held down */
+static int		gHostKeyMiss[128];
+static double	gHostKeyTime[128];		/* Time of its last key-down */
+static int		gHostKeyTimer = FALSE;
+
+static void cb_host_key_check(void*)
+{
+	int		c, any = FALSE;
+
+	gHostKeyTimer = FALSE;
+	if (gpDisp == NULL)
+		return;
+	for (c = 0; c < 128; c++)
+	{
+		if (gHostKeyDown[c] == 0)
+			continue;
+		if (Fl::get_key(gHostKeyDown[c]) || hirestimer() - gHostKeyTime[c] < 0.5)
+			gHostKeyMiss[c] = 0;
+		else if (++gHostKeyMiss[c] >= 2)
+		{
+			gpDisp->HostKeyUp(gHostKeyDown[c]);
+			gHostKeyDown[c] = 0;
+			continue;
+		}
+		any = TRUE;
+	}
+	if (any)
+	{
+		gHostKeyTimer = TRUE;
+		Fl::add_timeout(0.1, cb_host_key_check);
+	}
+}
+
+/*
+Some programs send a shifted character (such as '"') as the key itself,
+with Shift down, instead of the key it is on ('\'').  The emulated keyboard
+has only the keys, so use the key the character is on.
+*/
+static int base_key(int key)
+{
+	static const char	shifted[]   = "~!@#$%^&*()_+{}|:\"<>?";
+	static const char	unshifted[] = "`1234567890-=[]\\;',./";
+	const char*			p;
+
+	if (key >= 'A' && key <= 'Z')
+		return key - 'A' + 'a';
+	if (key > ' ' && key < 0x7F && (p = strchr(shifted, key)) != NULL)
+		return unshifted[p - shifted];
+	return key;
+}
+
+static void host_key_down(int key)
+{
+	gHostKeyDown[key & 0x7F] = key;
+	gHostKeyMiss[key & 0x7F] = 0;
+	gHostKeyTime[key & 0x7F] = hirestimer();
+	if (!gHostKeyTimer)
+	{
+		gHostKeyTimer = TRUE;
+		Fl::add_timeout(0.1, cb_host_key_check);
+	}
+}
+
+void T100_Disp::HostKeyUp(int key)
+{
+	m_simEventKey = key;
+	handle(VT_SIM_KEYUP);
+}
+
+/*
+==========================================================================
 siulate_keydown:	Simulates an FL_KEYDOWN event
 ==========================================================================
 */
@@ -3773,7 +3853,7 @@ int T100_Disp::handle(int event)
 
 		// Get the Key that was pressed
 		//key = Fl::event_key();
-		key = event_key();
+		key = base_key(event_key());
 		switch (key)
 		{
 		case FL_Escape:
@@ -3895,6 +3975,7 @@ int T100_Disp::handle(int event)
             gSpecialKeys |= MT_NUM;
             break;
 		default:
+			gHostKeyDown[key & 0x7F] = 0;
 			key &= 0x7F;
                        // key=(unsigned int)Fl::event_text();
 			// fprintf(stderr,"Et aussi %d\n",key);
@@ -4210,7 +4291,7 @@ int T100_Disp::handle(int event)
 		}
 
 		// Get the Key that was pressed
-		key = event_key();
+		key = base_key(event_key());
 		switch (key)
 		{
 		case FL_Escape:
@@ -4323,6 +4404,8 @@ int T100_Disp::handle(int event)
             gSpecialKeys &= ~MT_NUM;
             break;
 		default:
+			if (!simulated)
+				host_key_down(key);
 			key &= 0x7F;
 			gKeyStates[key] = 1;
 			if (key == 0x20)

@@ -47,6 +47,7 @@ void init_io(void);
 void deinit_io(void);
 void out(uchar port, uchar val);
 void update_keys(void);
+void service_keys(void);
 void io_set_ram_bank(unsigned char bank);
 int inport(uchar port);
 void show_remem_mode(void);

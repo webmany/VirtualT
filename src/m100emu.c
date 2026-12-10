@@ -906,8 +906,8 @@ void check_interrupts(void)
 		IM=(IM&0xBF) | 0x08;
 		last_isr_cycle = cycles;
 
-		if (gDelayUpdateKeys == 1)
-			update_keys();
+		if (gDelayUpdateKeys)
+			service_keys();
 	}
 	else if(RST65PEND && !INTDIS && !RST65MASK) 
 	{

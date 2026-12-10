@@ -33,6 +33,7 @@
 #include <sys/time.h>
 #endif
 #include <stdio.h>
+#include <string.h>
 
 #include "VirtualT.h"
 #include "cpu.h"
@@ -84,6 +85,7 @@ unsigned long	gSpecialKeys = 0;
 unsigned char	gKeyStates[128];
 int				gDelayUpdateKeys = 0;
 int				gDelayCount = 0;
+static int			gKeyFifoInit = 0;
 extern uchar	clock_serial_out;
 extern int		gRomBank;
 extern uchar    gQuad;
@@ -122,41 +124,25 @@ inline double hirestimer(void)
 }
 #endif
 
-void update_keys(void)
+/*
+=============================================================================
+Key events from the host can come faster than the ROM scans the keyboard
+(every RST 7.5): a quick press and release, or Shift with a letter, could
+then change the matrix twice between two scans and be lost or seen without
+the Shift.  So each change of the matrix goes into a queue, and the next one
+is put in place only once the ROM has stored the current one in its keyscan
+buffer and held it for a few more scans (its debounce).
+=============================================================================
+*/
+#define KEY_FIFO_SIZE	64
+#define KEY_HOLD_SCANS	3
+static uchar		gKeyFifo[KEY_FIFO_SIZE][9];
+static int			gKeyFifoIn = 0, gKeyFifoOut = 0;
+static int			gKeyHeld = 0;
+
+/* Builds the matrix for the current gKeyStates / gSpecialKeys in keyscan[] */
+static void build_keyscan(void)
 {
-	int equal = 1;
-	int buf_index;
-	int c;
-	unsigned char key;
-
-	if (gStdRomDesc == NULL)
-		return;
-
-	buf_index = gStdRomDesc->sKeyscan;
-
-	equal = 1;
-	/* Insure keystroke was recgonized by the system */
-	for (c = 0; c < 9; c++)
-	{
-		key = (uchar) ((~keyscan[c]) & 0xFF);
-		/* Old keyscan matrix must match buffer in memory */
-		if (get_memory8((unsigned short) buf_index) != key)
-		{
-			equal = 0;
-			break;
-		}
-		buf_index++;
-	}
-
-	if (!equal)
-	{
-		if (++gDelayCount < 10)
-		{
-			gDelayUpdateKeys = 1;
-			return;
-		}
-	}
-
 	if (gModel == MODEL_M10)
 	{
 		keyscan[0] = ~(gKeyStates['q']       | (gKeyStates['w'] << 1) |
@@ -275,36 +261,121 @@ void update_keys(void)
 		}
 	}
 
-	if (((gSpecialKeys & (MT_GRAPH | MT_CODE | MT_SHIFT)) == 0) && !gCapture)
-	{
-		FILE* fd;
-		int		d, col, row;
-		gCapture = TRUE;
-		
-		fd = fopen("lcd_cap.txt", "w");
-		if (fd != NULL)
-		{
-			// Set start page for all drivers to 0
-			fprintf(fd, "f 0 3e\n");	
-			fprintf(fd, "f 0 3b\n");	
+}
 
-			for (d = 0; d < 10; d++)
+/* TRUE when the ROM's keyscan buffer holds the matrix in keyscan[] */
+static int keyscan_seen(void)
+{
+	int		buf_index = gStdRomDesc->sKeyscan;
+	int		c;
+
+	for (c = 0; c < 9; c++)
+	{
+		if (get_memory8((unsigned short) (buf_index + c)) != (uchar) ((~keyscan[c]) & 0xFF))
+			return 0;
+	}
+	return 1;
+}
+
+/* Called for every key event: queues the new matrix */
+void update_keys(void)
+{
+	uchar	save[9];
+	uchar	*last;
+
+	if (gStdRomDesc == NULL)
+		return;
+
+	memcpy(save, keyscan, 9);
+	build_keyscan();
+
+	/* Before the ROM runs (init), just set it */
+	if (!gKeyFifoInit)
+	{
+		gKeyFifoInit = 1;
+		return;
+	}
+
+	/* Nothing changed since the last queued (or current) matrix */
+	if (gKeyFifoIn == gKeyFifoOut)
+		last = save;
+	else
+		last = gKeyFifo[(gKeyFifoIn + KEY_FIFO_SIZE - 1) % KEY_FIFO_SIZE];
+	if (memcmp(keyscan, last, 9) == 0)
+	{
+		memcpy(keyscan, save, 9);
+		return;
+	}
+
+	/* Queue it (when full, the newest entry is replaced) */
+	if ((gKeyFifoIn + 1) % KEY_FIFO_SIZE == gKeyFifoOut)
+		memcpy(gKeyFifo[(gKeyFifoIn + KEY_FIFO_SIZE - 1) % KEY_FIFO_SIZE], keyscan, 9);
+	else
+	{
+		memcpy(gKeyFifo[gKeyFifoIn], keyscan, 9);
+		gKeyFifoIn = (gKeyFifoIn + 1) % KEY_FIFO_SIZE;
+	}
+	memcpy(keyscan, save, 9);
+	gDelayUpdateKeys = 1;
+}
+
+/* Called at each RST 7.5 while gDelayUpdateKeys is set */
+void service_keys(void)
+{
+	if (gKeyFifoIn != gKeyFifoOut)
+	{
+		/* Let the ROM see the current matrix first.  If it doesn't scan
+		   (keyboard not in use), go on after 10 interrupts */
+		if (keyscan_seen())
+		{
+			gDelayCount = 0;
+			if (++gKeyHeld < KEY_HOLD_SCANS)
+				return;
+		}
+		else if (++gDelayCount < 10)
+			return;
+
+		memcpy(keyscan, gKeyFifo[gKeyFifoOut], 9);
+		gKeyFifoOut = (gKeyFifoOut + 1) % KEY_FIFO_SIZE;
+		gKeyHeld = 0;
+		gDelayCount = 0;
+
+		/* GRAPH+CODE+SHIFT writes the LCD to lcd_cap.txt (debug) */
+		if (((gSpecialKeys & (MT_GRAPH | MT_CODE | MT_SHIFT)) == 0) && !gCapture)
+		{
+			FILE* fd;
+			int		d, col, row;
+			gCapture = TRUE;
+			
+			fd = fopen("lcd_cap.txt", "w");
+			if (fd != NULL)
 			{
-				for (row = 0; row < 4; row++)
+				// Set start page for all drivers to 0
+				fprintf(fd, "f 0 3e\n");	
+				fprintf(fd, "f 0 3b\n");	
+
+				for (d = 0; d < 10; d++)
 				{
-					// Set the X/Y address
-					fprintf(fd, "%x 0 %02x\n", d, row<<6);
-					for(col = 0; col < 50; col++)
+					for (row = 0; row < 4; row++)
 					{
-						fprintf(fd, "%x 1 %02x\n", d, lcd[d][(row<<2) + col]);
+						// Set the X/Y address
+						fprintf(fd, "%x 0 %02x\n", d, row<<6);
+						for(col = 0; col < 50; col++)
+						{
+							fprintf(fd, "%x 1 %02x\n", d, lcd[d][(row<<2) + col]);
+						}
 					}
 				}
+				fclose(fd);
 			}
-			fclose(fd);
 		}
+		else
+			gCapture = FALSE;
+
+		if (gKeyFifoIn != gKeyFifoOut)
+			return;
 	}
-	else
-		gCapture = FALSE;
+
 	gDelayUpdateKeys = 0;
 	gDelayCount = 0;
 	handle_wheel_keys(NULL);

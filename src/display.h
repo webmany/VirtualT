@@ -84,6 +84,7 @@ public:
 	virtual void	CalcScreenCoords(void);
 	void			SimulateKeydown(int key);
 	void			SimulateKeyup(int key);
+	void			HostKeyUp(int key);
 	void			HandleSimkey(void);
 	void			WheelKey(int key);
 	int				IsInMenu(void);

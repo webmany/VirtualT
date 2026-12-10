@@ -170,6 +170,13 @@ On Linux, build from source (below).
     it).
   Writes go to the image file. Format, Search ID and Write ID aren't
   emulated.
+- **Keyboard:** keys typed quickly are no longer lost or garbled. Each
+  change of the emulated keyboard is queued and held until the ROM's
+  keyboard scan has seen it, so a quick press and release, or Shift with a
+  letter, between two scans comes through. A key whose key-up never
+  arrives (some automation and remote-control programs send none) is
+  released after half a second instead of auto-repeating, and a shifted
+  character sent as the key itself (such as `"`) is typed on its own key.
 - **TDock VGA:** Ken Pettit's TDock driver and demos are in [tdock/](tdock/)
   (see below). The TDock window's *View* menu, and *Emulation > Display >
   TDock VGA* in the main window, have:
