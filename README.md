@@ -149,6 +149,27 @@ On Linux, build from source (below).
   missing folders.
 - **IDE Find Next crash fixed.** *Find Next* or *Find Prev* before any
   search crashed; it now opens the Find dialog.
+- **Built-in TPDD server fixes:**
+  - *Seek* (opcode 09h) passed its offset and whence to `fseek` the wrong
+    way round, so it went to the wrong place;
+  - *Dir find first / find next* sent an extra blank entry after the
+    last file, two replies to one request, so the client read the blank
+    as the answer to its next request (a lookup by name then found
+    nothing).
+- **Sector access in the built-in TPDD server.** The server's window
+  (*Connect to simulated NADSBox* in the serial port setup, then
+  *Configure*) takes an optional disk image in the
+  [dl2](https://github.com/bkw777/dl2) emulator's formats, used alongside
+  the root directory's files:
+  - a `.pdd1` image makes the server a TPDD1: `ZZ 08h` switches to FDC
+    mode, which reads and writes logical sectors (`R`, `W`), reads ID
+    sections (`A`), reports the condition (`D`) and goes back with `M1`;
+    the TPDD2 version request (23h) gets no reply, as from a real TPDD1;
+  - a `.pdd2` image makes it a TPDD2: the sector cache requests 30h
+    (load, and write back), 31h (write into the cache) and 32h (read from
+    it).
+  Writes go to the image file. Format, Search ID and Write ID aren't
+  emulated.
 
 ## Building on Linux
 

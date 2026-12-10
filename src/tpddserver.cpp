@@ -96,6 +96,7 @@ typedef struct tpddserver_ctrl_struct
 	Fl_Input*				pRootDir;			// Pointer to root dir input
 	char					sRootDir[512];
 	Fl_Button*				pTpddDir;			// Create TPDD directory listing
+	Fl_Input*				pDiskImage;			// Disk image for sector access
 } tpddserver_ctrl_t;
 
 // ===============================================
@@ -224,6 +225,33 @@ static void cb_TpddDir(Fl_Widget* w, void*)
 
 /*
 ============================================================================
+Callback routine to choose the disk image for sector access
+============================================================================
+*/
+static void cb_TpddImage(Fl_Widget* w, void*)
+{
+	Flu_File_Chooser*	fc;
+	const char			*filename;
+
+	fl_cursor(FL_CURSOR_WAIT);
+	fc = new Flu_File_Chooser(gTsCtrl.pDiskImage->value(), "TPDD disk images (*.{pdd1,pdd2})",
+		Flu_File_Chooser::SINGLE, "Choose Disk Image");
+	fl_cursor(FL_CURSOR_DEFAULT);
+	fc->preview(0);
+	fc->show();
+
+	// Show Chooser window
+	while (fc->visible())
+		Fl::wait();
+
+	filename = fc->count() > 0 ? fc->value() : NULL;
+	if (filename != NULL)
+		gTsCtrl.pDiskImage->value(filename);
+	delete fc;
+}
+
+/*
+============================================================================
 Callback routine for the cancel button
 ============================================================================
 */
@@ -251,6 +279,7 @@ static void cb_tpdd_ok(Fl_Widget* w, void* pOpaque)
 	VTTpddServer* pServer = (VTTpddServer *) ser_get_tpdd_context();
 	strcpy(gTsCtrl.sRootDir, pDir);
 	pServer->RootDir(pDir);
+	pServer->DiskImage(gTsCtrl.pDiskImage->value());
 
 	// Delete the window
 	delete gtcw;
@@ -271,7 +300,7 @@ void tpdd_server_config(void)
 		return;
 
 	// Create TPDD Server configuration window
-	gtcw = new Fl_Double_Window(480, 150, "TPDD / NADSBox Server");
+	gtcw = new Fl_Double_Window(480, 210, "TPDD / NADSBox Server");
 	gtcw->callback(cb_tcwin);
 
 	o = new Fl_Box(20, 20, 80, 20, "Root Directory");
@@ -287,13 +316,22 @@ void tpdd_server_config(void)
 	gTsCtrl.pTpddDir = new Fl_Button(380, 40, 80, 20, "Browse");
 	gTsCtrl.pTpddDir->callback(cb_TpddDir);
 
+	// The disk image for sector access: a .pdd1 image makes the server a
+	// TPDD1 (FDC mode), a .pdd2 image a TPDD2 (sector cache)
+	o = new Fl_Box(20, 75, 440, 20, "Disk Image for sector access (.pdd1 or .pdd2, optional)");
+	o->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);
+	gTsCtrl.pDiskImage = new Fl_Input(35, 95, 325, 20, "");
+	gTsCtrl.pDiskImage->value(pServer->DiskImage());
+	b = new Fl_Button(380, 95, 80, 20, "Browse");
+	b->callback(cb_TpddImage);
+
 	// Create a Cancel button
-	b = new Fl_Button(200, 120, 80, 20, "Cancel");
+	b = new Fl_Button(200, 175, 80, 20, "Cancel");
 	b->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
 	b->callback(cb_tpdd_cancel);
 
 	// Create an OK button
-	b = new Fl_Return_Button(300, 120, 80, 20, "OK");
+	b = new Fl_Return_Button(300, 175, 80, 20, "OK");
 	b->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE);
 	b->callback(cb_tpdd_ok);
 
@@ -347,6 +385,8 @@ void tpdd_load_prefs(void* pContext)
 	virtualt_prefs.get("TpddServer_RootDir",  rootDir, path, sizeof(rootDir));
 	pServer = (VTTpddServer *) pContext;
 	pServer->RootDir(rootDir);
+	virtualt_prefs.get("TpddServer_DiskImage",  rootDir, "", sizeof(rootDir));
+	pServer->DiskImage(rootDir);
 }
 
 /*
@@ -359,6 +399,7 @@ void tpdd_save_prefs(void* pContext)
 	VTTpddServer* pServer = (VTTpddServer *) pContext;
 
 	virtualt_prefs.set("TpddServer_RootDir", pServer->RootDir());
+	virtualt_prefs.set("TpddServer_DiskImage", pServer->DiskImage());
 }
 
 /*
@@ -521,6 +562,13 @@ VTTpddServer::VTTpddServer(void)
 	m_logEnabled = FALSE;
 	m_dirCount = m_dirNext = 0;
 	m_tsdosDmeReq = m_tsdosDmeStart = FALSE;
+	m_diskType = TPDD_DISK_NONE;
+	m_fdcMode = FALSE;
+	m_fdcLineLen = 0;
+	m_fdcWait = 0;
+	m_fdcDataLen = 0;
+	m_cacheRec = -1;
+	m_cacheDirty = FALSE;
 
 	// Reset the TPDD to idle state
 	m_state = TPDD_STATE_IDLE;
@@ -571,6 +619,392 @@ void VTTpddServer::RootDir(const char *pDir)
 	// If there are any open files, then they have to be marked to send
 	// a TPDD_ERR_DISK_CHANGE_ERR error
 	// TODO:  Do this!!
+}
+
+/*
+===========================================================================
+Set the disk image used for sector access.  The drive type follows the
+extension: a .pdd1 image makes the server a TPDD1 (FDC mode), a .pdd2 image
+a TPDD2 (sector cache).  An empty name turns sector access off.
+===========================================================================
+*/
+void VTTpddServer::DiskImage(const char *pFile)
+{
+	int		len = strlen(pFile);
+
+	m_sDiskImage = pFile;
+	m_diskType = TPDD_DISK_NONE;
+	if (len > 5 && strcasecmp(pFile + len - 5, ".pdd1") == 0)
+		m_diskType = TPDD_DISK_TPDD1;
+	else if (len > 5 && strcasecmp(pFile + len - 5, ".pdd2") == 0)
+		m_diskType = TPDD_DISK_TPDD2;
+
+	// A new disk: leave FDC mode and drop the sector cache
+	m_fdcMode = FALSE;
+	m_fdcLineLen = 0;
+	m_fdcWait = 0;
+	m_cacheRec = -1;
+	m_cacheDirty = FALSE;
+}
+
+/*
+===========================================================================
+Reads record rec of the disk image: 1280 data bytes into pData (if not
+NULL) and the 12-byte ID into pId (if not NULL).  Returns the TPDD1
+logical sector size code (0 for TPDD2), or -1 if there is no such record.
+===========================================================================
+*/
+int VTTpddServer::ReadRecord(int rec, unsigned char* pData, unsigned char* pId)
+{
+	unsigned char	buf[TPDD_RECORD_SIZE];
+	FILE*			fd;
+	int				ok;
+
+	if (m_diskType == TPDD_DISK_NONE || rec < 0)
+		return -1;
+	fd = fopen((const char *) m_sDiskImage, "rb");
+	if (fd == NULL)
+		return -1;
+	ok = fseek(fd, (long) rec * TPDD_RECORD_SIZE, SEEK_SET) == 0 &&
+		fread(buf, 1, TPDD_RECORD_SIZE, fd) == TPDD_RECORD_SIZE;
+	fclose(fd);
+	if (!ok)
+		return -1;
+
+	if (pData != NULL)
+		memcpy(pData, buf + 13, TPDD_SECTOR_SIZE);
+	if (m_diskType == TPDD_DISK_TPDD1)
+	{
+		if (pId != NULL)
+			memcpy(pId, buf + 1, 12);
+		return buf[0] <= 6 ? buf[0] : -1;
+	}
+	if (pId != NULL)
+		memcpy(pId, buf, 12);
+	return 0;
+}
+
+/*
+===========================================================================
+Writes the 1280 data bytes of record rec of the disk image.  Returns 0, or
+-1 if the image can't be written there.
+===========================================================================
+*/
+int VTTpddServer::WriteRecord(int rec, const unsigned char* pData)
+{
+	FILE*	fd;
+	int		ok;
+
+	if (m_diskType == TPDD_DISK_NONE || rec < 0 || ReadRecord(rec, NULL, NULL) < 0)
+		return -1;
+	fd = fopen((const char *) m_sDiskImage, "rb+");
+	if (fd == NULL)
+		return -1;
+	ok = fseek(fd, (long) rec * TPDD_RECORD_SIZE + 13, SEEK_SET) == 0 &&
+		fwrite(pData, 1, TPDD_SECTOR_SIZE, fd) == TPDD_SECTOR_SIZE;
+	ok = (fclose(fd) == 0) && ok;
+	return ok ? 0 : -1;
+}
+
+/*
+===========================================================================
+Sends an 8-character TPDD1 FDC result: error, physical sector and length,
+in hex ("EEPPLLLL").
+===========================================================================
+*/
+void VTTpddServer::FdcResult(int err, int sector, int len)
+{
+	char	str[16];
+
+	snprintf(str, sizeof(str), "%02X%02X%04X", err & 0xFF, sector & 0xFF, len & 0xFFFF);
+	SendToHost(str);
+}
+
+/*
+===========================================================================
+Handles a byte received while the TPDD1 is in FDC mode.  Commands are a
+letter, optional parameters and a CR.  After a read result the drive waits
+for a CR before it sends the sector data; after a write result it takes
+the sector data, then sends a second result.
+===========================================================================
+*/
+void VTTpddServer::FdcByte(char data)
+{
+	// Read data waiting for the computer's CR
+	if (m_fdcWait == 1)
+	{
+		m_fdcWait = 0;
+		if (data == 0x0D)
+		{
+			for (int c = 0; c < m_fdcDataLen; c++)
+				SendToHost((char) m_fdcData[c]);
+		}
+		return;
+	}
+
+	// Write data from the computer
+	if (m_fdcWait == 2)
+	{
+		m_fdcData[m_fdcDataLen++] = (unsigned char) data;
+		if (m_fdcDataLen == m_fdcSize)
+		{
+			unsigned char	sector[TPDD_SECTOR_SIZE];
+			int				err = 0;
+
+			m_fdcWait = 0;
+			if (ReadRecord(m_fdcSector, sector, NULL) < 0)
+				err = TPDD_ERR_SECTOR_NUM_ERR;
+			else
+			{
+				memcpy(sector + (m_fdcLogical - 1) * m_fdcSize, m_fdcData, m_fdcSize);
+				if (WriteRecord(m_fdcSector, sector) != 0)
+					err = TPDD_ERR_DISK_WRITE_PROT;
+			}
+			FdcResult(err, m_fdcSector, m_fdcSize);
+		}
+		return;
+	}
+
+	if (data == 0x0D)
+	{
+		m_fdcLine[m_fdcLineLen] = '\0';
+		FdcCommand();
+		m_fdcLineLen = 0;
+	}
+	else if (m_fdcLineLen < (int) sizeof(m_fdcLine) - 1)
+		m_fdcLine[m_fdcLineLen++] = data;
+}
+
+/*
+===========================================================================
+Executes the FDC mode command in m_fdcLine:
+	M1		back to operation mode (M0 stays in FDC mode)
+	D		drive condition
+	A P		read the ID section of physical sector P (CR, then 12 bytes)
+	R P,L	read logical sector L of physical sector P (CR, then the data)
+	W P,L	write logical sector L of physical sector P (then the data)
+Other commands (format, search ID, write ID) answer a parameter error.
+===========================================================================
+*/
+void VTTpddServer::FdcCommand(void)
+{
+	static const int	sizes[7] = { 64, 80, 128, 256, 512, 1024, 1280 };
+	const char*			p = m_fdcLine;
+	int					nums[2], count = 0, lsc, size;
+	char				letter;
+
+	while (*p == ' ')
+		p++;
+	if (*p == '\0')
+	{
+		FdcResult(0xC1, 0, 0);
+		return;
+	}
+	letter = toupper(*p++);
+
+	// Parameters: up to two decimal numbers separated by commas
+	nums[0] = 0;
+	nums[1] = 1;
+	while (*p != '\0' && count < 2)
+	{
+		while (*p == ' ' || *p == ',')
+			p++;
+		if (*p < '0' || *p > '9')
+			break;
+		nums[count] = 0;
+		while (*p >= '0' && *p <= '9')
+			nums[count] = nums[count] * 10 + (*p++ - '0');
+		count++;
+	}
+
+	switch (letter)
+	{
+	case 'M':
+		if (count > 0 && nums[0] == 1)
+			m_fdcMode = FALSE;
+		break;
+
+	case 'D':
+		FdcResult(0, 0, 0);
+		break;
+
+	case 'A':
+		lsc = ReadRecord(nums[0], NULL, m_fdcData);
+		if (lsc < 0)
+			FdcResult(TPDD_ERR_SECTOR_NUM_ERR, nums[0], 0);
+		else
+		{
+			FdcResult(0, nums[0], 12);
+			m_fdcDataLen = 12;
+			m_fdcWait = 1;
+		}
+		break;
+
+	case 'R':
+	case 'W':
+		lsc = ReadRecord(nums[0], m_fdcData, NULL);
+		if (lsc < 0)
+		{
+			FdcResult(TPDD_ERR_SECTOR_NUM_ERR, nums[0], 0);
+			break;
+		}
+		size = sizes[lsc];
+		if (nums[1] < 1 || nums[1] > TPDD_SECTOR_SIZE / size)
+		{
+			FdcResult(TPDD_ERR_SECTOR_LEN_ERR, nums[0], size);
+			break;
+		}
+		m_fdcSector = nums[0];
+		m_fdcLogical = nums[1];
+		m_fdcSize = size;
+		FdcResult(0, nums[0], size);
+		if (letter == 'R')
+		{
+			memmove(m_fdcData, m_fdcData + (nums[1] - 1) * size, size);
+			m_fdcDataLen = size;
+			m_fdcWait = 1;
+		}
+		else
+		{
+			m_fdcDataLen = 0;
+			m_fdcWait = 2;
+		}
+		break;
+
+	default:
+		FdcResult(TPDD_ERR_PARAM_ERR, 0, 0);
+		break;
+	}
+}
+
+/*
+===========================================================================
+Sends a TPDD2 sector cache reply (38h) with an error code.
+===========================================================================
+*/
+void VTTpddServer::SendCacheStd(unsigned char errCode)
+{
+	m_txChecksum = 0;
+	TpddSendByte(TPDD_RET_CACHE_STD);
+	TpddSendByte(1);
+	TpddSendByte(errCode);
+	TpddSendChecksum();
+}
+
+/*
+===========================================================================
+TPDD2 30h: mode 0 loads a sector into the cache, mode 1 writes the cache
+back to it.  Data: mode, track (2 bytes, high first), 0, sector (0 or 1).
+===========================================================================
+*/
+void VTTpddServer::OpcodeCacheLoad(void)
+{
+	unsigned char*	d = (unsigned char *) &m_rxBuffer[TPDD_PKT_DATA_INDEX];
+	int				track, sector, rec;
+
+	if (m_length != 5)
+	{
+		SendCacheStd(TPDD_ERR_PARAM_ERR);
+		return;
+	}
+	track = d[1] << 8 | d[2];
+	sector = d[4];
+	rec = track * 2 + sector;
+	if (sector > 1 || track > 79)
+	{
+		SendCacheStd(TPDD_ERR_PARAM_ERR);
+		return;
+	}
+
+	if (d[0] == 0)
+	{
+		if (ReadRecord(rec, m_cache, NULL) < 0)
+			SendCacheStd(TPDD_ERR_SECTOR_NUM_ERR);
+		else
+		{
+			m_cacheRec = rec;
+			m_cacheDirty = FALSE;
+			SendCacheStd(TPDD_ERR_NONE);
+		}
+	}
+	else if (d[0] == 1 || d[0] == 2)
+	{
+		if (m_cacheRec < 0)
+			SendCacheStd(TPDD_ERR_PARAM_ERR);
+		else if (WriteRecord(rec, m_cache) != 0)
+			SendCacheStd(TPDD_ERR_DISK_WRITE_PROT);
+		else
+		{
+			m_cacheRec = rec;
+			m_cacheDirty = FALSE;
+			SendCacheStd(TPDD_ERR_NONE);
+		}
+	}
+	else
+		SendCacheStd(TPDD_ERR_PARAM_ERR);
+}
+
+/*
+===========================================================================
+TPDD2 31h: writes bytes into the cache.  Data: area (0 = sector data),
+offset (2 bytes, high first), then the bytes.
+===========================================================================
+*/
+void VTTpddServer::OpcodeCacheWrite(void)
+{
+	unsigned char*	d = (unsigned char *) &m_rxBuffer[TPDD_PKT_DATA_INDEX];
+	int				off, n;
+
+	if (m_length < 3 || d[0] != 0)
+	{
+		SendCacheStd(TPDD_ERR_PARAM_ERR);
+		return;
+	}
+	off = d[1] << 8 | d[2];
+	n = m_length - 3;
+	if (off + n > TPDD_SECTOR_SIZE)
+	{
+		SendCacheStd(TPDD_ERR_PARAM_ERR);
+		return;
+	}
+	memcpy(m_cache + off, d + 3, n);
+	m_cacheDirty = TRUE;
+	SendCacheStd(TPDD_ERR_NONE);
+}
+
+/*
+===========================================================================
+TPDD2 32h: reads bytes from the cache.  Data: area (0 = sector data),
+offset (2 bytes, high first), count (up to FCh).  The reply (39h) repeats
+the area and offset, then the bytes.
+===========================================================================
+*/
+void VTTpddServer::OpcodeCacheRead(void)
+{
+	unsigned char*	d = (unsigned char *) &m_rxBuffer[TPDD_PKT_DATA_INDEX];
+	int				off, n, c;
+
+	if (m_length != 4)
+	{
+		SendNormalReturn(TPDD_ERR_PARAM_ERR);
+		return;
+	}
+	off = d[1] << 8 | d[2];
+	n = d[3];
+	if (m_cacheRec < 0 || d[0] != 0 || n > 0xFC || off + n > TPDD_SECTOR_SIZE)
+	{
+		SendNormalReturn(TPDD_ERR_PARAM_ERR);
+		return;
+	}
+	m_txChecksum = 0;
+	TpddSendByte(TPDD_RET_CACHE_READ);
+	TpddSendByte(n + 3);
+	TpddSendByte(d[0]);
+	TpddSendByte(d[1]);
+	TpddSendByte(d[2]);
+	for (c = 0; c < n; c++)
+		TpddSendByte(m_cache[off + c]);
+	TpddSendChecksum();
 }
 
 /*
@@ -1531,8 +1965,19 @@ Executes the TPDD opcode in the m_rxBuffer
 */
 void VTTpddServer::ExecuteTpddOpcode(void)
 {
+	// A TPDD1 doesn't answer the TPDD2 version request (23h); a TPDD2
+	// image adds the sector cache requests
+	if (m_diskType == TPDD_DISK_TPDD1 && m_opcode == TPDD_REQ_TSDOS_MYSTERY23)
+		;
+	else if (m_diskType == TPDD_DISK_TPDD2 && m_opcode == TPDD_REQ_CACHE_LOAD)
+		OpcodeCacheLoad();
+	else if (m_diskType == TPDD_DISK_TPDD2 && m_opcode == TPDD_REQ_CACHE_WRITE)
+		OpcodeCacheWrite();
+	else if (m_diskType == TPDD_DISK_TPDD2 && m_opcode == TPDD_REQ_CACHE_READ)
+		OpcodeCacheRead();
+
 	// Test opcode for mystery31 or mystery23
-	if (m_opcode == TPDD_REQ_TSDOS_MYSTERY23)
+	else if (m_opcode == TPDD_REQ_TSDOS_MYSTERY23)
 		OpcodeMystery23();
 	else if (m_opcode == TPDD_REQ_TSDOS_MYSTERY31)
 		OpcodeMystery31();
@@ -1584,6 +2029,13 @@ int VTTpddServer::SerWriteByte(char data)
 
 	// Log the byte
 	LogData(data, TPDD_LOG_RX);
+
+	// A TPDD1 in FDC mode takes ASCII commands instead of packets
+	if (m_fdcMode)
+	{
+		FdcByte(data);
+		return SER_NO_ERROR;
+	}
 
 	// Switch based on state. This is the main state machine
 	switch (m_state)
@@ -2066,18 +2518,16 @@ void VTTpddServer::DirFindNext(void)
 			continue;
 		}
 
-		// Send first directory entry
+		// Send this directory entry
 		SendDirEntReturn(m_activeDir[m_dirNext], FALSE);
 		m_dirNext++;
-		break;
+		return;
 	}
 
-	// Send the next directory entry or all blank
-	if (m_dirNext >= m_dirCount)
-	{
-		// Send a blank entry
-		SendDirEntReturn(NULL, FALSE);
-	}
+	// No more entries: send a blank one.  (Only when nothing was sent: a
+	// blank entry after the last file made two replies to one request, and
+	// the client then read the blank as the answer to its next request.)
+	SendDirEntReturn(NULL, FALSE);
 }
 
 /*
@@ -2409,8 +2859,20 @@ Handles the Id opcode
 */
 void VTTpddServer::OpcodeId(void)
 {
+	// With a TPDD1 image this is a TPDD1: 08h switches to FDC mode (no
+	// reply), and there is no TS-DOS DME.  A TPDD2 has no FDC mode.
+	if (m_diskType == TPDD_DISK_TPDD1)
+	{
+		m_tsdosDmeStart = FALSE;
+		m_fdcMode = TRUE;
+		m_fdcLineLen = 0;
+		m_fdcWait = 0;
+	}
+	else if (m_diskType == TPDD_DISK_TPDD2 && !m_tsdosDmeStart)
+		SendNormalReturn(TPDD_ERR_PARAM_ERR);
+
 	// Test if a TS-DOS DME request was received previously
-	if (m_tsdosDmeStart)
+	else if (m_tsdosDmeStart)
 	{
 		// Send a DME Response and flag to expect a coule of 0x0D
 		m_tsdosDmeReq = 1;
@@ -2561,7 +3023,7 @@ void VTTpddServer::OpcodeSeek(void)
 				  ((unsigned char) m_rxBuffer[TPDD_PKT_DATA_INDEX+4] << 24);
 
 	// Perform the seek
-	fseek(m_refFd[m_activeFd], seek_mode, seek_offset);
+	fseek(m_refFd[m_activeFd], seek_offset, seek_mode);
 	SendNormalReturn(TPDD_ERR_NONE);
 }
 

@@ -115,6 +115,22 @@ typedef struct VT_NADSCmd
 #define		TPDD_REQ_TSDOS_MYSTERY23	0x23
 #define		TPDD_REQ_TSDOS_MYSTERY31	0x31
 
+// TPDD2 sector cache requests (only with a TPDD2 disk image)
+#define		TPDD_REQ_CACHE_LOAD			0x30
+#define		TPDD_REQ_CACHE_WRITE		0x31
+#define		TPDD_REQ_CACHE_READ			0x32
+#define		TPDD_RET_CACHE_STD			0x38
+#define		TPDD_RET_CACHE_READ			0x39
+
+// Disk images for sector access, in the dl2 emulator's formats:
+//   .pdd1: 80 records of [size code][12-byte ID][1280 data]
+//   .pdd2: 160 records of [12-byte ID][1 byte][1280 data]
+#define		TPDD_DISK_NONE				0
+#define		TPDD_DISK_TPDD1				1
+#define		TPDD_DISK_TPDD2				2
+#define		TPDD_SECTOR_SIZE			1280
+#define		TPDD_RECORD_SIZE			1293
+
 // Expanded requests for potential future Model "T" DOS usage
 #define		TPDD_REQ_SEEK				0x09
 #define		TPDD_REQ_TELL				0x0A
@@ -205,6 +221,9 @@ public:
 	void			RootDir(const char *pDir);	// Set the root emulation directory
 	const char*		RootDir(void) { return (const char *) m_sRootDir; }
 
+	void			DiskImage(const char *pFile);	// Set the disk image for sector access
+	const char*		DiskImage(void) { return (const char *) m_sDiskImage; }
+
 	int				ChangeDirectory(const char *pDir);
 	int				ChangeDirectory(MString& sDir);
 
@@ -234,12 +253,37 @@ private:
 	void			SendDirEntReturn(dirent* e, int dir_search = FALSE);
 	void			SendDmeResponse(void);
 
+	// Sector access to a disk image
+	int				ReadRecord(int rec, unsigned char* pData, unsigned char* pId);
+	int				WriteRecord(int rec, const unsigned char* pData);
+	void			FdcByte(char data);		// A byte received in TPDD1 FDC mode
+	void			FdcCommand(void);		// Execute the FDC command in m_fdcLine
+	void			FdcResult(int err, int sector, int len);
+	void			OpcodeCacheLoad(void);	// TPDD2 0x30: load / store the sector cache
+	void			OpcodeCacheWrite(void);	// TPDD2 0x31: write into the sector cache
+	void			OpcodeCacheRead(void);	// TPDD2 0x32: read from the sector cache
+	void			SendCacheStd(unsigned char errCode);
+
 	// TPDD Execution routines
 	void			DirFindFile(const char* pFilename);
 	void			DirFindFirst(void);
 	void			DirFindNext(void);
 
 	MString			m_sRootDir;				// The path of the root directory
+	MString			m_sDiskImage;			// Disk image for sector access ("" = none)
+	int				m_diskType;				// TPDD_DISK_NONE, _TPDD1 or _TPDD2
+	int				m_fdcMode;				// TPDD1 in FDC mode
+	char			m_fdcLine[64];			// FDC command being received
+	int				m_fdcLineLen;
+	int				m_fdcWait;				// FDC: 1 = read data waits for a CR, 2 = write data expected
+	int				m_fdcSector;			// FDC read / write: physical sector
+	int				m_fdcLogical;			// FDC read / write: logical sector
+	int				m_fdcSize;				// FDC read / write: logical sector size
+	unsigned char	m_fdcData[TPDD_SECTOR_SIZE];
+	int				m_fdcDataLen;
+	int				m_cacheRec;				// TPDD2: record in the sector cache, or -1
+	int				m_cacheDirty;			// TPDD2: cache changed since it was loaded
+	unsigned char	m_cache[TPDD_SECTOR_SIZE];
 	MString			m_curDir;				// Current subdirectory relative to root
 	int				m_baudRate;				// The simulated baud rate
 	MString			m_dirRef;				// Directory Reference file within curent directory
