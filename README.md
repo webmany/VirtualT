@@ -358,3 +358,10 @@ choose the folder it starts in. The icons are drawn from
 
 BSD, as upstream: see [doc/license.html](doc/license.html) and the
 header of each source file.
+
+The files this fork adds are under the same BSD license, copyright 2026
+Mike Hyde: the source files carry the notice at the top, and it also
+covers the icons in [icons/](icons/), which carry no notice. Not covered:
+the REX and TS-DOS ROM images in `src/*images.c` (as upstream says of
+ROM images) and Ken Pettit's TDock files in [tdock/](tdock/), which stay
+under their authors' terms.
