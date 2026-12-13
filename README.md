@@ -7,8 +7,8 @@ It was written by Ken Pettit; version 1.7 (2015) is the last upstream
 release, and this fork is version 1.8.1. The full manual is in [doc/](doc/) and the change history in
 [release.txt](release.txt).
 
-This fork keeps VirtualT building and running on current Linux, macOS and
-Windows and adds REX# support.
+This fork keeps VirtualT building and running on current Linux (X11 and
+Wayland), macOS and Windows and adds REX# support.
 
 ## Download
 
@@ -249,9 +249,25 @@ and fontconfig. Then run:
 make
 ```
 
-This builds `virtualt` and `vt_client` in the top folder. VirtualT uses
-the folder it is started from for its ROMs, RAM and flash files, so run
-it from a folder of its own, such as `~/.virtualt`.
+This builds `virtualt` and `vt_client` in the top folder.
+
+The same `virtualt` runs under both X11 and Wayland when FLTK 1.4 was
+built with Wayland support, as distributions package it and as FLTK
+builds by default on Linux. On a Wayland desktop it runs as a native
+Wayland program; on an X11 desktop it uses X11. To run it through
+XWayland on a Wayland desktop instead:
+
+```bash
+FLTK_BACKEND=x11 ./virtualt
+```
+
+An FLTK built without Wayland gives an X11-only VirtualT, which still
+runs on a Wayland desktop through XWayland. Wayland needs no extra
+packages beyond FLTK's own; see *Wayland on Linux* above for how the
+debug windows behave there.
+
+VirtualT uses the folder it is started from for its ROMs, RAM and flash
+files, so run it from a folder of its own, such as `~/.virtualt`.
 
 ## Building on macOS
 
