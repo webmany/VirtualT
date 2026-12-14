@@ -16,10 +16,19 @@ The [releases page](https://github.com/webmany/VirtualT/releases) has:
 
 - `VirtualT-1.8.1-macos-universal.zip`: macOS 11 or later, Apple silicon
   and Intel;
+- `VirtualT-1.8.1-windows-x64-setup.exe` and
+  `VirtualT-1.8.1-windows-x86-setup.exe`: installers for 64-bit and 32-bit
+  Windows, tested on Windows 10;
 - `VirtualT-1.8.1-windows-x64.zip` and `VirtualT-1.8.1-windows-x86.zip`:
-  64-bit and 32-bit Windows, tested on Windows 10.
+  the same Windows programs without an installer.
 
-Each holds `virtualt`, `vt_client` and the `ROMs` folder; all three also
+The Windows installer needs no administrator rights: it installs VirtualT
+for you in `%LOCALAPPDATA%\Programs\VirtualT`, which is also where
+VirtualT keeps its emulation files, adds a Start menu shortcut (and, if
+you like, a desktop one) and can be removed from Installed apps. Its
+uninstaller asks before deleting your emulation files.
+
+Each .zip holds `virtualt`, `vt_client` and the `ROMs` folder; all three also
 have the `tdock` folder (see [TDock VGA](#tdock-vga)). Unzip it and
 start VirtualT from that folder, since VirtualT keeps its ROM, RAM and
 flash files in the folder it is started from:
@@ -36,8 +45,8 @@ after the download, clear the quarantine flag once:
 xattr -dr com.apple.quarantine VirtualT-1.8.1-macos-universal
 ```
 
-The Windows programs aren't signed either, so Windows SmartScreen may warn
-on first start (More info, then Run anyway).
+The Windows programs and installers aren't signed either, so Windows
+SmartScreen may warn on first start (More info, then Run anyway).
 
 On Linux, build from source (below).
 
