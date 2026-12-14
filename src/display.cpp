@@ -1716,7 +1716,10 @@ void switch_model(int model)
 	if (gpDebugMonitor != 0)
 		gpDebugMonitor->Clear();
 
-	delete MainWin;
+	/* Delete the LCD before its window: its popup menus are children of the
+	   window too, and deleting the window first freed them before the LCD's
+	   destructor deleted them again (a crash on Windows) */
+	deinit_display();
 	init_display();
 	show_remem_mode();
 
@@ -2519,6 +2522,8 @@ void init_display(void)
 	gpKeyInfo->labelsize(10);
 	gSimKey = 0;
 
+	/* One timer only: init_display runs again on each model switch */
+	Fl::remove_timeout(cb_serial_lights);
 	Fl::add_timeout(SERIAL_LIGHT_SECONDS, cb_serial_lights);
 
 	if (gpDisp != 0)
