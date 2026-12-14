@@ -239,6 +239,24 @@ else
 	@$(CC) -MM -MT $(OBJDIR)/$*.o $(filter-out -arch $(ARCHS),$(CFLAGS)) $(SRCDIR)/$*.c > $(DEPDIR)/$*.d
 endif
 
+# ==================================================================
+# Windows installer: "make WIN=64 installer" or "make WIN=32 installer"
+# builds win64/VirtualT-<version>-windows-x64-setup.exe (or win32/...-x86)
+# with NSIS 3 (brew install makensis, apt install nsis, or MSYS2's nsis)
+# ==================================================================
+ifneq ($(WIN),)
+MAKENSIS	?=	makensis
+VT_VERSION	=	$(shell sed -n 's/^\#define[ \t]*VERSION[ \t]*"\(.*\)"/\1/p' $(SRCDIR)/VirtualT.h)
+VT_ARCH		=	$(if $(filter 64,$(WIN)),x64,x86)
+INSTALLER	=	$(BINDIR)/VirtualT-$(VT_VERSION)-windows-$(VT_ARCH)-setup.exe
+
+.PHONY: installer
+installer: all
+	@echo "Building" $(INSTALLER)
+	$(MAKENSIS) -V2 -DVERSION=$(VT_VERSION) -DARCH=$(VT_ARCH) -DBINDIR=$(BINDIR) \
+		-DOUTFILE=$(INSTALLER) installer/virtualt.nsi
+endif
+
 # =============================
 # Rule to clean all build files
 # =============================
@@ -248,7 +266,7 @@ clean:
 	@echo "Objects..."
 	@-rm -rf $(OBJDIR) $(DEPDIR)
 	@echo "Executables..."
-	-rm -f $(VIRTUALT) $(CLIENT)
+	-rm -f $(VIRTUALT) $(CLIENT) $(if $(BINDIR),$(BINDIR)/*-setup.exe)
 	$(if $(BINDIR),rmdir $(BINDIR) 2>/dev/null || true)
 
 # ================================================

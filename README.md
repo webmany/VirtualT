@@ -17,8 +17,7 @@ The [releases page](https://github.com/webmany/VirtualT/releases) has:
 - `VirtualT-1.8.1-macos-universal.zip`: macOS 11 or later, Apple silicon
   and Intel;
 - `VirtualT-1.8.1-windows-x64.zip` and `VirtualT-1.8.1-windows-x86.zip`:
-  64-bit and 32-bit Windows. These are new: they have been tested under
-  Wine on Linux but not yet on Windows itself; please report problems.
+  64-bit and 32-bit Windows, tested on Windows 10.
 
 Each holds `virtualt`, `vt_client` and the `ROMs` folder; all three also
 have the `tdock` folder (see [TDock VGA](#tdock-vga)). Unzip it and
@@ -344,11 +343,26 @@ programs link FLTK and the C/C++ runtime statically and need only DLLs
 that come with Windows, including the Universal C Runtime that Windows 10
 and 11 have built in.
 
+`make WIN=64 installer` (or `WIN=32`) also builds an installer,
+`win64/VirtualT-1.8.1-windows-x64-setup.exe`, with NSIS 3
+(`brew install makensis`, or your distribution's `nsis` package; set
+`MAKENSIS` if it has another name). The script is
+`installer/virtualt.nsi`. It installs for the current user without
+administrator rights, into `%LOCALAPPDATA%\Programs\VirtualT`, since
+VirtualT keeps its emulation files in the folder it starts in; the Start
+menu (and optional desktop) shortcut starts there. It holds the same files
+as the .zip plus `doc` (for Help), adds VirtualT to Installed apps, and its
+uninstaller asks before deleting the model folders' RAM, ROM and setup
+files.
+
 Built on Linux with MinGW-w64 GCC 16.2 and FLTK 1.4.5, and tested under
 Wine 11.22: Zork I through z100's test harness with REX 4.8 and REX 4.9,
 the socket debugger, the CPU Registers, Disassembler and Memory Editor
-windows, and an IDE project built, linked and run. They have not yet been
-run on Windows itself; sound, serial ports and printing are untested. The
+windows, and an IDE project built, linked and run. On Windows 10 (built
+there with MSYS2's MinGW-w64), both builds passed the same z100 tests,
+including the TPDD ones over a com0com virtual serial port pair, model
+switching, and the IDE debugger (breakpoints, stepping, watches). Sound
+and printing are untested. The
 Visual Studio project (`VirtualT.vcproj`, Visual Studio
 2008) is also from upstream and is untested.
 
