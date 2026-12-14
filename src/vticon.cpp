@@ -741,12 +741,13 @@ static const unsigned char icon128[4159] = {
 	0x7A, 0xAD, 0xE3, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
 };
 
-/* Give every VirtualT window the icon, and name the window class so the
-   desktop matches windows to virtualt.desktop (StartupWMClass=virtualt).
-   Windows uses the icon in VirtualT.rc and macOS the app bundle's. */
+/* Give every VirtualT window the icon (for its title bar and the taskbar:
+   on Windows the .exe's icon from VirtualT.rc is only what Explorer shows),
+   and on X11 name the window class so the desktop matches windows to
+   virtualt.desktop (StartupWMClass=virtualt). macOS uses the app bundle's. */
 extern "C" void vt_set_window_icon(void)
 {
-#if !defined(WIN32) && !defined(__APPLE__)
+#if !defined(__APPLE__)
 	static const unsigned char *data[] = { icon16, icon24, icon32, icon48, icon64, icon128 };
 	static const int len[] = { sizeof(icon16), sizeof(icon24), sizeof(icon32), sizeof(icon48), sizeof(icon64), sizeof(icon128) };
 	const Fl_RGB_Image *icons[6];
@@ -760,6 +761,8 @@ extern "C" void vt_set_window_icon(void)
 	}
 	if (count > 0)
 		Fl_Window::default_icons(icons, count);
+#if !defined(WIN32)
 	Fl_Window::default_xclass("virtualt");
+#endif
 #endif
 }

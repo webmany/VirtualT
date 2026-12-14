@@ -223,7 +223,7 @@ else
 endif
 
 # Windows resources (icon, version info)
-$(OBJDIR)/VirtualT_res.o: VirtualT.rc
+$(OBJDIR)/VirtualT_res.o: VirtualT.rc icons/virtualt.ico
 	@echo "Compiling" VirtualT.rc
 	$(WINDRES) -I $(SRCDIR) -I . $< -o $@
 

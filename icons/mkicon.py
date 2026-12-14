@@ -21,7 +21,8 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 
-"""Regenerate src/vticon.cpp from the PNGs in this folder.
+"""Regenerate src/vticon.cpp and virtualt.ico (the Windows .exe icon, used by
+VirtualT.rc) from the PNGs in this folder.
 
 Render the PNGs first: virtualt.svg for 32 px and up, virtualt-small.svg
 (fewer, bolder shapes) for 16 and 24 px:
@@ -30,8 +31,21 @@ Render the PNGs first: virtualt.svg for 32 px and up, virtualt-small.svg
     for s in 16 24; do rsvg-convert -w $s -h $s virtualt-small.svg -o virtualt-$s.png; done
 """
 import os
+import struct
 here = os.path.dirname(os.path.abspath(__file__))
 sizes = [16, 24, 32, 48, 64, 128]
+ico_sizes = [16, 24, 32, 48, 64, 128, 256]
+
+# virtualt.ico: one PNG-compressed image per size (Windows Vista and later)
+pngs = [open(os.path.join(here, f'virtualt-{s}.png'), 'rb').read() for s in ico_sizes]
+ico = struct.pack('<HHH', 0, 1, len(pngs))
+offset = 6 + 16 * len(pngs)
+for s, b in zip(ico_sizes, pngs):
+    # width and height 0 mean 256
+    ico += struct.pack('<BBBBHHII', s % 256, s % 256, 0, 0, 1, 32, len(b), offset)
+    offset += len(b)
+open(os.path.join(here, 'virtualt.ico'), 'wb').write(ico + b''.join(pngs))
+
 NOTICE = '''/*
  * Copyright 2026 Mike Hyde
  *
@@ -66,12 +80,13 @@ for s in sizes:
         out.append('\t' + ', '.join(f'0x{c:02X}' for c in b[i:i + 16]) + ',')
     out.append('};')
 out += ['',
-        '/* Give every VirtualT window the icon, and name the window class so the',
-        '   desktop matches windows to virtualt.desktop (StartupWMClass=virtualt).',
-        '   Windows uses the icon in VirtualT.rc and macOS the app bundle\'s. */',
+        '/* Give every VirtualT window the icon (for its title bar and the taskbar:',
+        '   on Windows the .exe\'s icon from VirtualT.rc is only what Explorer shows),',
+        '   and on X11 name the window class so the desktop matches windows to',
+        '   virtualt.desktop (StartupWMClass=virtualt). macOS uses the app bundle\'s. */',
         'extern "C" void vt_set_window_icon(void)',
         '{',
-        '#if !defined(WIN32) && !defined(__APPLE__)',
+        '#if !defined(__APPLE__)',
         f'\tstatic const unsigned char *data[] = {{ {", ".join(f"icon{s}" for s in sizes)} }};',
         f'\tstatic const int len[] = {{ {", ".join(f"sizeof(icon{s})" for s in sizes)} }};',
         f'\tconst Fl_RGB_Image *icons[{len(sizes)}];',
@@ -85,7 +100,9 @@ out += ['',
         '\t}',
         '\tif (count > 0)',
         '\t\tFl_Window::default_icons(icons, count);',
+        '#if !defined(WIN32)',
         '\tFl_Window::default_xclass("virtualt");',
         '#endif',
+        '#endif',
         '}', '']
-open(os.path.join(here, '..', 'src', 'vticon.cpp'), 'w').write('\n'.join(out))
+open(os.path.join(here, '..', 'src', 'vticon.cpp'), 'w', newline='\n').write('\n'.join(out))

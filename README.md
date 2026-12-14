@@ -368,7 +368,8 @@ The launcher runs `virtualt` from your `PATH`. Add a
 `Path=/home/you/.virtualt` line to the installed `.desktop` file to
 choose the folder it starts in. The icons are drawn from
 `icons/virtualt.svg`. `icons/mkicon.py` renders the PNGs and regenerates
-`src/vticon.cpp` from them.
+`src/vticon.cpp` (the window icons) and `icons/virtualt.ico` (the Windows
+`.exe` icon) from them.
 
 ## License
 
