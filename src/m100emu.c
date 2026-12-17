@@ -49,6 +49,10 @@
 #include <semaphore.h>
 #endif
 
+#ifndef WIN32
+#include <time.h>
+#endif
+
 #include "VirtualT.h"
 #include "io.h"
 #include "cpu.h"
@@ -183,8 +187,15 @@ void CALLBACK ThrottleProc(UINT uID, UINT uMsg, DWORD_PTR dwUser, DWORD_PTR dw1,
 
 void * ThrottlePeriodProc(void *pParams)
 {
-	int		lastThrottlePeriod = gThrottlePeriod;
-    int     sleepUs = 1000 / gThrottlePeriod * 1000;
+	/* Each tick lets the emulation run gThrottlePeriod ms worth of cycles,
+	   so a tick must come every gThrottlePeriod ms (this slept 1000 /
+	   gThrottlePeriod ms, 25 ms for the 40 ms period, which ran "real"
+	   speed 1.6 times too fast). The next tick is due a period after the
+	   last one was due, so time spent here doesn't add up to drift. */
+	struct timespec	now, next;
+	long			periodUs;
+
+	clock_gettime(CLOCK_MONOTONIC, &next);
 
     /* Loop until time to exit the app */
     while (!gThrottleExit)
@@ -201,22 +212,32 @@ void * ThrottlePeriodProc(void *pParams)
             gThrottleCycles += gThrottleDelta;
         }
         gThrottlePeriodCount++;
-		if (lastThrottlePeriod != gThrottlePeriod)
-		{
-			sleepUs = 1000 / gThrottlePeriod * 1000;
-			lastThrottlePeriod = gThrottlePeriod;
-		}
-
         pthread_mutex_unlock(&gThrottleLock);
 
         /* Post the event semaphore to wake up the emulation thread */
         sem_post(&gThrottleEvent);
 
-        /* Sleep the perscribed number of microseconds */
-		if(fullspeed != 3) 
-			usleep(sleepUs);
-		else
-			usleep(sleepUs * 2);
+        /* Sleep until the next tick is due */
+		periodUs = (long) gThrottlePeriod * 1000;
+		if (fullspeed == 3)
+			periodUs *= 2;
+		next.tv_nsec += periodUs * 1000;
+		while (next.tv_nsec >= 1000000000L)
+		{
+			next.tv_nsec -= 1000000000L;
+			next.tv_sec++;
+		}
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		{
+			long long waitUs = (long long) (next.tv_sec - now.tv_sec) * 1000000LL +
+				(next.tv_nsec - now.tv_nsec) / 1000;
+			if (waitUs > 0)
+				usleep((useconds_t) waitUs);
+			else if (waitUs < -4 * periodUs)
+				/* far behind (the machine was asleep, say): start afresh
+				   rather than run fast to catch up */
+				next = now;
+		}
     }
 	
 	return NULL;
