@@ -22,7 +22,7 @@
 ; SUCH DAMAGE.
 
 ; VirtualT Windows installer (NSIS 3).  Built by "make WIN=64 installer" or
-; "make WIN=32 installer", which pass VERSION (1.8.2), ARCH (x64 or x86),
+; "make WIN=32 installer", which pass VERSION (1.8.3), ARCH (x64 or x86),
 ; BINDIR (win64 or win32, relative to the top folder) and OUTFILE.
 ;
 ; On Windows VirtualT uses the folder it starts in as its emulation folder:

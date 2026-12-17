@@ -207,6 +207,7 @@ bool Socket::shutdown()
 #else
 	  ::close ( m_sock );
 #endif
+	  m_sock = -1;		// closed: not again by a later shutdown or the destructor
 	  return true;
 }
 

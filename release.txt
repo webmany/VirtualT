@@ -6,6 +6,17 @@ VirtualT Release.txt
 This file lists the changes and additions for each of the versions of VirtualT since v0.3
 
 =====================
+v1.8.3 (webmany fork)
+=====================
+
+1.  Leak fixes: socket clients' sockets were never closed; each model switch
+    leaked the window icon images and, on Windows, a screen device context
+    (Fl::visual ran on every switch).
+
+2.  Windows serial port: closing it leaked its thread handles and an event;
+    exit could hang waiting for the serial threads.
+
+=====================
 v1.8.2 (webmany fork)
 =====================
 

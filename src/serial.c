@@ -70,6 +70,7 @@ volatile unsigned int ser_write_count = 0;
 #ifdef WIN32
 
 void read_port_flags(ser_params_t *sp);
+void stop_threads(void);
 
 #else
 /*
@@ -191,12 +192,8 @@ int ser_deinit(void)
 
 #ifdef WIN32
 
-	// Trigger event to kill worker therads
-	SetEvent(sp.hThreadExitEvent);
-
-	// Wait for threads to exit
-	while ((sp.fReadThread == TRUE) && (sp.fWriteThread == TRUE))
-		;
+	// Stop the worker threads and wait for them to exit
+	stop_threads();
 
 	// Close event handles
 	if (sp.osRead.hEvent != NULL)
@@ -484,20 +481,22 @@ stop_threads:: Terminates the Read and Write threads
 */
 void stop_threads(void)
 {
-	time_t		start_time, cur_time;
-
 	// Trigger event to exit threads
 	SetEvent(sp.hThreadExitEvent);
 
-	// Get start time for Wait timeout
-	time(&start_time);
-
-	// Wait for threads to exit (up to 2 seconds)
-	while (sp.fReadThread && sp.fWriteThread)
+	// Wait for both threads to exit (up to 2 seconds each), then close
+	// their handles, which would otherwise leak each time the port closes
+	if (sp.hReadThread != NULL)
 	{
-		time(&cur_time);
-		if (start_time + 2 <= cur_time)
-			break;
+		WaitForSingleObject(sp.hReadThread, 2000);
+		CloseHandle(sp.hReadThread);
+		sp.hReadThread = NULL;
+	}
+	if (sp.hWriteThread != NULL)
+	{
+		WaitForSingleObject(sp.hWriteThread, 2000);
+		CloseHandle(sp.hWriteThread);
+		sp.hWriteThread = NULL;
 	}
 
 	ResetEvent(sp.hThreadExitEvent);
@@ -649,6 +648,7 @@ DWORD ReadProc(LPVOID lpv)
 		}
 	}
 
+	CloseHandle(osStatus.hEvent);		// made at the top of each thread run
 	sp->fReadThread = FALSE;
 	return 1;
 }

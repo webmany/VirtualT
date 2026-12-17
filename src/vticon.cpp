@@ -750,17 +750,28 @@ extern "C" void vt_set_window_icon(void)
 #if !defined(__APPLE__)
 	static const unsigned char *data[] = { icon16, icon24, icon32, icon48, icon64, icon128 };
 	static const int len[] = { sizeof(icon16), sizeof(icon24), sizeof(icon32), sizeof(icon48), sizeof(icon64), sizeof(icon128) };
+	static int done = 0;
 	const Fl_RGB_Image *icons[6];
 	int count = 0;
 
+	/* Called each time the main window is made (every model switch): the
+	   default icons only need setting once */
+	if (done)
+		return;
+	done = 1;
 	for (int i = 0; i < 6; i++)
 	{
 		Fl_PNG_Image *png = new Fl_PNG_Image(NULL, data[i], len[i]);
 		if (png->fail() == 0)
 			icons[count++] = png;
+		else
+			delete png;
 	}
 	if (count > 0)
 		Fl_Window::default_icons(icons, count);
+	/* default_icons keeps copies */
+	for (int i = 0; i < count; i++)
+		delete icons[i];
 #if !defined(WIN32)
 	Fl_Window::default_xclass("virtualt");
 #endif

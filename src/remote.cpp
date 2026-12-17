@@ -3241,6 +3241,11 @@ void* remote_control(void* arg)
 			{
 				gSocket.socketOpened = FALSE;
 			}
+
+			// The client has gone (or said bye): close its socket before
+			// accepting the next, which would otherwise leak one per client
+			gSocket.socketOpened = FALSE;
+			gSocket.openSock.shutdown();
 		}
 	}
 	catch (SocketException& e)

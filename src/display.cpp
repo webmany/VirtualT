@@ -2275,7 +2275,15 @@ void init_display(void)
 	int			hiddenTaskBarAdjust = 0;
 #endif
 
-	Fl::visual(FL_DOUBLE|FL_INDEX);
+	/* The visual is global and init_display runs on every model switch:
+	   set it once.  On Windows each Fl::visual() call takes the screen DC,
+	   which FLTK never releases once a window draws, leaking one per call */
+	static int visualSet = 0;
+	if (!visualSet)
+	{
+		Fl::visual(FL_DOUBLE|FL_INDEX);
+		visualSet = 1;
+	}
 
 	// Window / taskbar icon for every VirtualT window (vticon.cpp)
 	vt_set_window_icon();
