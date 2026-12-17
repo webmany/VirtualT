@@ -4,7 +4,7 @@ VirtualT emulates the Tandy TRS-80 Model 100, Tandy 102, Tandy 200,
 NEC PC-8201A, PC-8300, Kyotronic KC-85 and Olivetti M10 laptops, with an IDE, assembler,
 debugger, peripheral emulation and a socket interface for remote control.
 It was written by Ken Pettit; version 1.7 (2015) is the last upstream
-release, and this fork is version 1.8.1. The full manual is in [doc/](doc/) and the change history in
+release, and this fork is version 1.8.2. The full manual is in [doc/](doc/) and the change history in
 [release.txt](release.txt).
 
 This fork keeps VirtualT building and running on current Linux (X11 and
@@ -14,12 +14,12 @@ Wayland), macOS and Windows and adds REX# support.
 
 The [releases page](https://github.com/webmany/VirtualT/releases) has:
 
-- `VirtualT-1.8.1-macos-universal.zip`: macOS 11 or later, Apple silicon
+- `VirtualT-1.8.2-macos-universal.zip`: macOS 11 or later, Apple silicon
   and Intel;
-- `VirtualT-1.8.1-windows-x64-setup.exe` and
-  `VirtualT-1.8.1-windows-x86-setup.exe`: installers for 64-bit and 32-bit
+- `VirtualT-1.8.2-windows-x64-setup.exe` and
+  `VirtualT-1.8.2-windows-x86-setup.exe`: installers for 64-bit and 32-bit
   Windows, tested on Windows 10;
-- `VirtualT-1.8.1-windows-x64.zip` and `VirtualT-1.8.1-windows-x86.zip`:
+- `VirtualT-1.8.2-windows-x64.zip` and `VirtualT-1.8.2-windows-x86.zip`:
   the same Windows programs without an installer.
 
 The Windows installer needs no administrator rights: it installs VirtualT
@@ -34,7 +34,7 @@ start VirtualT from that folder, since VirtualT keeps its ROM, RAM and
 flash files in the folder it is started from:
 
 ```bash
-cd VirtualT-1.8.1-macos-universal
+cd VirtualT-1.8.2-macos-universal
 ./virtualt
 ```
 
@@ -42,7 +42,7 @@ The macOS binaries are ad-hoc signed, not notarized. If macOS blocks them
 after the download, clear the quarantine flag once:
 
 ```bash
-xattr -dr com.apple.quarantine VirtualT-1.8.1-macos-universal
+xattr -dr com.apple.quarantine VirtualT-1.8.2-macos-universal
 ```
 
 The Windows programs and installers aren't signed either, so Windows
@@ -218,6 +218,12 @@ On Linux, build from source (below).
   its windows there), and closing them no longer saves position 0,0 over
   the one saved under X11. The app menu matches the windows to
   `virtualt.desktop` by their app ID, `virtualt`.
+- **Real speed on Linux and macOS.** The throttle gave the CPU 40 ms of
+  cycles per tick but waited only 25 ms between ticks, so "real speed"
+  ran about 1.6 times too fast (some 3.9 MHz instead of 2.4576 MHz),
+  since VirtualT 1.5. It now waits one 40 ms period per tick, on a fixed
+  schedule so delays don't add up. Windows used other timing code and
+  ran at the right speed.
 
 ## TDock VGA
 
@@ -353,7 +359,7 @@ that come with Windows, including the Universal C Runtime that Windows 10
 and 11 have built in.
 
 `make WIN=64 installer` (or `WIN=32`) also builds an installer,
-`win64/VirtualT-1.8.1-windows-x64-setup.exe`, with NSIS 3
+`win64/VirtualT-1.8.2-windows-x64-setup.exe`, with NSIS 3
 (`brew install makensis`, or your distribution's `nsis` package; set
 `MAKENSIS` if it has another name). The script is
 `installer/virtualt.nsi`. It installs for the current user without

@@ -6,6 +6,14 @@ VirtualT Release.txt
 This file lists the changes and additions for each of the versions of VirtualT since v0.3
 
 =====================
+v1.8.2 (webmany fork)
+=====================
+
+1.  Real speed on Linux and macOS: the throttle waited 25 ms between 40 ms
+    ticks, so the emulator ran about 1.6 times too fast.  It now waits one
+    period per tick on a fixed schedule.
+
+=====================
 v1.8.1 (webmany fork)
 =====================
 
