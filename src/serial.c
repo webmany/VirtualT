@@ -1823,12 +1823,14 @@ int ser_poll ()
 			return 0;
 
 #ifndef WIN32
-	int bytes;
+	int bytes = 0;
 
 	if (sp.fd < 0) 
 		return 0;
 
-	ioctl(sp.fd, FIONREAD, &bytes);
+	/* On failure report no bytes waiting */
+	if (ioctl(sp.fd, FIONREAD, &bytes) != 0)
+		bytes = 0;
 
 	if (sp.pCallback)
 	{

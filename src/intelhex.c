@@ -102,39 +102,53 @@ int load_hex_file(char *filename, char *buffer, unsigned short *start_addr)
 	char line[1000];
 	FILE *fin;
 	int addr, n, status, bytes[256];
-	int i, total=0, lineno=1;
-	int minaddr=65536, maxaddr=0;
+	int i, ch, total=0, lineno=1;
+	int minaddr=65536, maxaddr=-1;
 	char	mem[65536];
 
 	fin = fopen(filename, "rb");
 	if (fin == NULL) {
 		return 0;
 	}
+
+	/* Gaps between records read as zero */
+	memset(mem, 0, sizeof(mem));
+
 	while (!feof(fin) && !ferror(fin)) {
 		line[0] = '\0';
 		i = 0;
-		while (!feof(fin))
+		while ((ch = fgetc(fin)) != EOF)
 		{
-			line[i] = fgetc(fin);
 			// Check for CR/LF
-			if ((line[i] == 0x0d) || line[i] == 0x0a)
+			if ((ch == 0x0d) || (ch == 0x0a))
 			{
 				if (i != 0)
-					break;;
+					break;
 			}
 			// Check for end of file marker
-			else if (line[i] == 0x1a)
+			else if (ch == 0x1a)
 				break;
-			else if (line[i] != -1)
-				i++;
+			else
+			{
+				// A line too long for any valid record
+				if (i >= (int) sizeof(line) - 1)
+				{
+					fclose(fin);
+					return 0;
+				}
+				line[i++] = (char) ch;
+			}
 		}
 		if (i == 0)
 			break;
 		line[i] = 0;
-		if (line[strlen(line)-1] == 0x0a) line[strlen(line)-1] = '\0';
-		if (line[strlen(line)-1] == 0x0d) line[strlen(line)-1] = '\0';
 		if (parse_hex_line(line, bytes, &addr, &n, &status)) {
 			if (status == 0) {  /* data */
+				/* A record may not run past the end of memory */
+				if (addr + n > 65536) {
+					fclose(fin);
+					return 0;
+				}
 				for(i=0; i<=(n-1); i++) {
 					mem[addr] = bytes[i] & 255;
 					total++;
@@ -144,14 +158,7 @@ int load_hex_file(char *filename, char *buffer, unsigned short *start_addr)
 				}
 			}
 			if (status == 1) {  /* end of file */
-				fclose(fin);
-				n = 0;
-				for (i = minaddr; i <maxaddr; i++)
-				{
-					buffer[n++] = mem[i];
-				}
-				*start_addr = minaddr;
-				return n;
+				break;
 			}
 		} else {
 			fclose(fin);
@@ -164,7 +171,7 @@ int load_hex_file(char *filename, char *buffer, unsigned short *start_addr)
 	n = 0;
 	for (i = minaddr; i <= maxaddr; i++)
 		buffer[n++] = mem[i];
-	*start_addr = minaddr;
+	*start_addr = (unsigned short) minaddr;
 	return n;
 }
 

@@ -117,9 +117,9 @@ int load_optrom_file(const char* filename)
 
 	// Check for hex file
 	len = strlen(filename);
-	if (((filename[len-1] | 0x20) == 'x') &&
+	if ((len >= 4) && ((filename[len-1] | 0x20) == 'x') &&
 		((filename[len-2] | 0x20) == 'e') &&
-		((filename[len=3] | 0x20) == 'h'))
+		((filename[len-3] | 0x20) == 'h'))
 	{
 		// Check if hex file format is valid
 		len = load_hex_file((char *) filename, buffer, &start_addr);
@@ -229,19 +229,24 @@ const char *gKeywordTable[] = {
 =======================================================
 This routine relocates BASIC files in the emulation by 
 updating all the start of line pointers.
+
+in holds inlen bytes followed by at least two zero
+bytes; out has room for outsize bytes.  Returns the
+length of the relocated program, 0 if the file is ill
+formed or -1 if it is too large for out.
 =======================================================
 */
-int relocate(unsigned char* in, unsigned char* out, unsigned short addr)
+int relocate(unsigned char* in, int inlen, unsigned char* out, int outsize,
+	unsigned short addr)
 {
 	int				c;
 	unsigned short	next_line;
-	unsigned short	this_line;
+	int				this_line;
 	int				line_number;
 	int				line_len;
 	unsigned short	addr1;
 	unsigned short	base;
 
-	next_line = 1;;
 	this_line = 0;
 	c = 0;
 	line_number = -1;
@@ -252,14 +257,17 @@ int relocate(unsigned char* in, unsigned char* out, unsigned short addr)
 	base = in[0] + (in[1] << 8);
 	while (next_line != 0)
 	{
+		// Every line needs a link, a line number and a terminating zero
+		if (c + 5 > inlen)
+			return 0;
+		if (c + 7 > outsize)
+			return -1;
+
 		c += 2;				// Skip next line pointer
 		line_len += 2;		// Update BASIC line length
 
 		if (in[c] + (in[c+1] << 8) <= line_number)
-		{
-			fl_message("%s", gIllformedBasic);
 			return 0;
-		}
 
 		line_number = in[c] + (in[c+1] << 8);
 
@@ -271,12 +279,16 @@ int relocate(unsigned char* in, unsigned char* out, unsigned short addr)
 		line_len++;
 
 		// Copy tokenized line
-		while (in[c] != 0)
+		while ((c < inlen) && (in[c] != 0))
 		{
+			if (c + 3 > outsize)
+				return -1;
 			out[c] = in[c];
 			c++;
 			line_len++;
 		}
+		if (c >= inlen)
+			return 0;		// No terminating zero
 
 		out[c] = in[c];		// Copy terminating zero
 		c++;
@@ -291,10 +303,7 @@ int relocate(unsigned char* in, unsigned char* out, unsigned short addr)
 		{
 			addr1 = in[this_line] + (in[this_line+1] << 8);
 			if (addr1 != base + line_len)
-			{
-				fl_message("%s", gIllformedBasic);
 				return 0;
-			}
 		}
 
 		// Update location where next pointer will be stored
@@ -307,6 +316,8 @@ int relocate(unsigned char* in, unsigned char* out, unsigned short addr)
 	}
 
 	// Copy terminating 0x0000 to out
+	if (c + 2 > outsize)
+		return -1;
 	out[c++] = 0;
 	out[c++] = 0;
 
@@ -317,6 +328,10 @@ int relocate(unsigned char* in, unsigned char* out, unsigned short addr)
 =======================================================
 This is the tokenizer that converts ASCII mode BASIC files
 to actual .BA files in the Model 100/102/200 format.
+
+in must end with a zero byte; out has room for outsize
+bytes.  Returns the length of the tokenized program, 0
+if the file is ill formed or -1 if it is too large.
 =======================================================
 */
 #define	STATE_LINENUM	1
@@ -324,18 +339,25 @@ to actual .BA files in the Model 100/102/200 format.
 #define	STATE_TOKENIZE	3
 #define	STATE_CR		4
 
-int tokenize(unsigned char* in, unsigned char* out, unsigned short addr)
+// Longest tokenized line accepted (the ROM's line buffer is 255 bytes)
+#define	TOK_LINE_MAX	255
+
+// Append a byte to tok_line, failing if the line is too long
+#define	TOK_ADD(b)	do { if (line_len >= TOK_LINE_MAX) return 0; \
+						tok_line[line_len++] = (b); } while (0)
+
+int tokenize(unsigned char* in, unsigned char* out, int outsize, unsigned short addr)
 {
 	int				state;
 	int				c, x;
-	unsigned short	line_num;
+	long			line_num;
 	int				line_num_len;
-	unsigned char	tok_line[256];
+	unsigned char	tok_line[TOK_LINE_MAX + 1];
 	int				line_len;
 	unsigned char	token;
 	int				tok_len;
 	int				out_len;
-	int				last_line_num;
+	long			last_line_num;
 	int				next_line_offset;
 
 	c = 0;
@@ -346,6 +368,9 @@ int tokenize(unsigned char* in, unsigned char* out, unsigned short addr)
 	last_line_num = -1;
 	next_line_offset = 0;
 	state = STATE_LINENUM;
+
+	if (outsize < 2)
+		return -1;
 
 	// Initialize out array with a blank line
 	out[0] = 0;
@@ -360,18 +385,17 @@ int tokenize(unsigned char* in, unsigned char* out, unsigned short addr)
 		case STATE_LINENUM:
 			if ((in[c] < '0') || (in[c] > '9'))
 			{
-				// Check for blank lines
-				if ((in[c] == 0x0d) || (in[c] == 0x0a))
+				// Skip blank lines (and blanks before the line number)
+				if ((line_num_len == 0) && ((in[c] == 0x0d) || (in[c] == 0x0a)
+					|| (in[c] == ' ') || (in[c] == '\t')))
 				{
-					// Skip this character
 					c++;
+					break;
 				}
+
 				// Check for characters with no line number
-				else if (line_num_len == 0)
-				{
-					fl_message("%s", gIllformedBasic);
+				if (line_num_len == 0)
 					return 0;
-				}
 
 				// First space not added to output - skip it
 				if (in[c] == ' ')
@@ -384,6 +408,8 @@ int tokenize(unsigned char* in, unsigned char* out, unsigned short addr)
 			{
 				// Add byte to line number
 				line_num = line_num * 10 + in[c] - '0';
+				if (line_num > 65529)
+					return 0;		// Larger than BASIC allows
 				line_num_len++;
 				c++;
 			}
@@ -393,22 +419,22 @@ int tokenize(unsigned char* in, unsigned char* out, unsigned short addr)
 			// Check for '?' and assign to PRINT
 			if (in[c] == '?')
 			{
-				tok_line[line_len++] = 0xA3;
+				TOK_ADD(0xA3);
 				c++;
 			}
 			// Check for REM tick
 			else if (in[c] == '\'')
 			{
-				tok_line[line_len++] = ':';
-				tok_line[line_len++] = 14 | 0x80;
+				TOK_ADD(':');
+				TOK_ADD(14 | 0x80);
 				c++;
-				tok_line[line_len++] = 0xFF;
+				TOK_ADD(0xFF);
 
 				// Copy bytes to token line until 0x0D or 0x0A
 				while ((in[c] != 0x0d) && (in[c] != 0x0a)
 					&& (in[c] != 0))
 				{
-					tok_line[line_len++] = in[c++];
+					TOK_ADD(in[c++]);
 				}
 			}
 			// Check for characters greater than 127 and skip
@@ -419,17 +445,17 @@ int tokenize(unsigned char* in, unsigned char* out, unsigned short addr)
 			// Check for quote
 			else if (in[c] == '"')
 			{
-				tok_line[line_len++] = in[c++];
+				TOK_ADD(in[c++]);
 				// Copy bytes to token line until quote ended
 				while ((in[c] != '"') && (in[c] != 0x0d) && (in[c] != 0x0a)
 					&& (in[c] != 0))
 				{
-					tok_line[line_len++] = in[c++];
+					TOK_ADD(in[c++]);
 				}
 
 				// Add trailing quote to tok_line
 				if (in[c] == '"')
-					tok_line[line_len++] = in[c++];
+					TOK_ADD(in[c++]);
 			}
 			// Check for end of line
 			else if (in[c] == 0x0a)
@@ -439,51 +465,50 @@ int tokenize(unsigned char* in, unsigned char* out, unsigned short addr)
 
 				if (line_len != 0)
 				{
-					// Add line to output
-					if (line_num > last_line_num)
-					{
-						// Add line to end of output
-						out[next_line_offset] = (addr + next_line_offset + 5 + line_len) & 0xFF;
-						out[next_line_offset] = (addr + next_line_offset + 5 + line_len) >> 8;
-						next_line_offset += 2;
+					// Lines must be in ascending order
+					if (line_num <= last_line_num)
+						return 0;
 
-						// Add line number
-						out[next_line_offset++] = line_num & 0xFF;
-						out[next_line_offset++] = line_num >> 8;
+					// Room for link, line number, line, zero and the
+					// final 0x0000?
+					if (next_line_offset + 5 + line_len + 2 > outsize)
+						return -1;
 
-						// Add tokenized line
-						for (x = 0; x < line_len; x++)
-							out[next_line_offset++] = tok_line[x];
+					// Add line to end of output
+					out[next_line_offset] = (addr + next_line_offset + 5 + line_len) & 0xFF;
+					out[next_line_offset+1] = (addr + next_line_offset + 5 + line_len) >> 8;
+					next_line_offset += 2;
 
-						// Add terminating zero
-						out[next_line_offset++] = 0;
+					// Add line number
+					out[next_line_offset++] = line_num & 0xFF;
+					out[next_line_offset++] = (line_num >> 8) & 0xFF;
 
-						// Add 0x0000 as next line number offset
-						out[next_line_offset] = 0;
-						out[next_line_offset+1] = 0;
+					// Add tokenized line
+					for (x = 0; x < line_len; x++)
+						out[next_line_offset++] = tok_line[x];
 
-						// Update out_len to reflect current length
-						out_len += line_len + 5;
+					// Add terminating zero
+					out[next_line_offset++] = 0;
 
-						// Update last_line_num
-						last_line_num = line_num;
+					// Add 0x0000 as next line number offset
+					out[next_line_offset] = 0;
+					out[next_line_offset+1] = 0;
 
-					}
-					else
-					{
-						// Add line somewhere in the middle
+					// Update out_len to reflect current length
+					out_len += line_len + 5;
 
-						// NEED TO ADD CODE HERE!!!!!
-					}
+					// Update last_line_num
+					last_line_num = line_num;
 				}
 				state = STATE_LINENUM;
 				line_len = 0;
 				line_num = 0;
+				line_num_len = 0;
 			}
 			// Add '0' through ';' to tokenized line "as-is"
 			else if ((in[c] >= '0') && (in[c] <= ';'))
 			{
-				tok_line[line_len++] = in[c++];
+				TOK_ADD(in[c++]);
 			}
 			else
 			{
@@ -496,11 +521,12 @@ int tokenize(unsigned char* in, unsigned char* out, unsigned short addr)
 						tok_len) == 0)
 					{
 						// Add ':' prior to ELSE if not already there
-						if ((token == 17) && (tok_line[line_len-1] != ':'))
+						if ((token == 17) && ((line_len == 0) ||
+							(tok_line[line_len-1] != ':')))
 						{
-							tok_line[line_len++] = ':';
+							TOK_ADD(':');
 						}
-						tok_line[line_len++] = token + 0x80;
+						TOK_ADD(token + 0x80);
 						c += tok_len;
 
 						// If REM token, add bytes to end of line 
@@ -510,7 +536,7 @@ int tokenize(unsigned char* in, unsigned char* out, unsigned short addr)
 							while ((in[c] != 0x0d) && (in[c] != 0x0a)
 								&& (in[c] != 0))
 							{
-								tok_line[line_len++] = in[c++];
+								TOK_ADD(in[c++]);
 							}
 						}
 
@@ -521,7 +547,7 @@ int tokenize(unsigned char* in, unsigned char* out, unsigned short addr)
 							while ((in[c] != ':') && (in[c] != 0x0d) && (in[c] != 0x0a)
 								&& (in[c] != 0))
 							{
-								tok_line[line_len++] = in[c++];
+								TOK_ADD(in[c++]);
 							}
 						}
 						break;
@@ -529,9 +555,9 @@ int tokenize(unsigned char* in, unsigned char* out, unsigned short addr)
 				}
 
 				// Check if token not found - add byte directly
-				if (token == 0x7F)
+				if (strlen(gKeywordTable[token]) == 0)
 				{
-					tok_line[line_len++] = in[c++];
+					TOK_ADD(in[c++]);
 				}
 			}
 			break;
@@ -904,17 +930,17 @@ void cb_LoadFromHost(Fl_Widget* w, void* host_filename)
 
 	// Determine type of file
 	file_type = TYPE_DO;
-	if (((filename[len-1] | 0x20) == 'o') &&
+	if ((len >= 2) && ((filename[len-1] | 0x20) == 'o') &&
 		((filename[len-2] | 0x20) == 'c'))
 			file_type = TYPE_CO;
 	// Deal with other binary types
-	if (((filename[len-2] | 0x20) == 'c') &&
+	if ((len >= 3) && ((filename[len-2] | 0x20) == 'c') &&
 		(filename[len-3] == '.'))
 			file_type = TYPE_CO;
-	if (((filename[len-1] | 0x20) == 'a') &&
+	if ((len >= 2) && ((filename[len-1] | 0x20) == 'a') &&
 		((filename[len-2] | 0x20) == 'b'))
 			file_type = TYPE_BA;
-	if (((filename[len-1] | 0x20) == 'x') &&
+	if ((len >= 3) && ((filename[len-1] | 0x20) == 'x') &&
 		((filename[len-2] | 0x20) == 'e') &&
 		((filename[len-3] | 0x20) == 'h'))
 			file_type = TYPE_HEX;
@@ -924,7 +950,8 @@ void cb_LoadFromHost(Fl_Widget* w, void* host_filename)
 	i = 0;
 	for (x = 0; x < 6; x++)
 	{
-		if (filename_name[i] == '.')
+		// Pad with spaces at the extension or the end of a short name
+		if ((filename_name[i] == '.') || (filename_name[i] == '\0'))
 			mt_file[x] = ' ';
 		else
 			mt_file[x] = toupper(filename_name[i++]);
@@ -953,7 +980,8 @@ void cb_LoadFromHost(Fl_Widget* w, void* host_filename)
 	// Determine "RAW" length of file (w/o CRLF expansion)
 	fseek(fd, 0, SEEK_END);
 	len = ftell(fd);
-	if (len > 262144)
+	// Leave room for the two terminating bytes added below
+	if (len > (int) sizeof(data) - 2)
 	{
 		fclose(fd);
 		if (w != NULL)
@@ -999,11 +1027,8 @@ void cb_LoadFromHost(Fl_Widget* w, void* host_filename)
 		i=x=ch=0;
 		while (i < len)
 		{
-			if ((data[i] == 0x0A) && (ch != 0x0D))
-				conv[x++] = 0x0D;
-			ch = data[i++];
-			conv[x++] = ch;
-			if (x >= 32768)
+			// Room for a CR, this byte and the closing 0x1A?
+			if (x + 3 > (int) sizeof(conv))
 			{
 				if (w != NULL)
 					fl_message("%s", gTooLargeMsg);
@@ -1013,6 +1038,10 @@ void cb_LoadFromHost(Fl_Widget* w, void* host_filename)
 					delete fc;
 				return;
 			}
+			if ((data[i] == 0x0A) && (ch != 0x0D))
+				conv[x++] = 0x0D;
+			ch = data[i++];
+			conv[x++] = ch;
 		}
 
 		if (ch != 0x1A)
@@ -1028,7 +1057,7 @@ void cb_LoadFromHost(Fl_Widget* w, void* host_filename)
 		need_tokenize = 1;
 
 		// Check first 10 bytes searching for control characters
-		for (x = 0; x < 10; x++)
+		for (x = 0; x < 10 && x < len; x++)
 		{
 			if (iscntrl(data[x]) && (data[x] != 0x0d) && (data[x] != 0x0a))
 			{
@@ -1044,7 +1073,7 @@ void cb_LoadFromHost(Fl_Widget* w, void* host_filename)
 			data[len+1] = 0;
 
 			// Tokenize the file & locate at addr1
-			len = tokenize(data, conv, addr1);
+			len = tokenize(data, conv, sizeof(conv), addr1);
 		}
 		else
 		{
@@ -1053,7 +1082,17 @@ void cb_LoadFromHost(Fl_Widget* w, void* host_filename)
 			data[len+1] = 0;
 
 			// Relocate to new address
-			len = relocate(data, conv, addr1);
+			len = relocate(data, len, conv, sizeof(conv), addr1);
+		}
+
+		// Report a bad or oversized program
+		if (len <= 0)
+		{
+			if (w != NULL)
+				fl_message("%s", len == 0 ? gIllformedBasic : gTooLargeMsg);
+			else
+				gLoadError = 1;
+			len = 0;
 		}
 	}
 	// For HEX files, load the hex file into conv to get length

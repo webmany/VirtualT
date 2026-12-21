@@ -157,6 +157,9 @@ int str_to_i(const char *pStr)
 	int		x, len, hex = FALSE;
 	int		val, digit;
 
+	if (pStr == NULL || *pStr == '\0')
+		return 0;
+
 	// Test for Hex number
 	if (strncmp("0x", pStr, 2) == 0)
 	{
@@ -195,7 +198,12 @@ int str_to_i(const char *pStr)
 		x = 0; val = 0;
 		while ((pStr[x] != '\0') && (pStr[x] != 'h') && (pStr[x] != 'H') && (pStr[x] != ' '))
 		{
-			digit = pStr[x] > '9' ? (pStr[x] | 0x60) - 'a' + 10 : pStr[x] - '0';
+			if ((pStr[x] >= '0') && (pStr[x] <= '9'))
+				digit = pStr[x] - '0';
+			else if (((pStr[x] | 0x20) >= 'a') && ((pStr[x] | 0x20) <= 'f'))
+				digit = (pStr[x] | 0x20) - 'a' + 10;
+			else
+				break;		// Not a hex digit: stop here
 			val = val * 16 + digit;
 			x++;
 		}

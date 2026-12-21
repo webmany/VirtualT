@@ -1132,6 +1132,8 @@ int inport(uchar port)
 			    4 - CTS (not) line from RS232
 			    5 - DSR (not) line from RS232
 			    6-7 - Not avaiable on 8155 */
+			/* No serial port reads like a closed one: no flags */
+			flags = 0;
 			if (setup.com_mode != SETUP_COM_NONE)
 				ser_get_flags(&flags);
 			flags &= SER_FLAG_CTS | SER_FLAG_DSR;

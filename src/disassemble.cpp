@@ -549,9 +549,14 @@ void VTDisWhat::CbHostFileBrowse(Fl_Widget* w, void* pOpaque)
 		return;
 	}
 
+	// The file only had to exist: it is read later
+	fclose(fd);
+
 	// Save the filename
-	strcpy(pWin->m_sHostFile, fc->value());
+	strncpy(pWin->m_sHostFile, fc->value(), sizeof(pWin->m_sHostFile) - 1);
+	pWin->m_sHostFile[sizeof(pWin->m_sHostFile) - 1] = '\0';
 	pWin->m_pHostFilename->value(fl_filename_name(pWin->m_sHostFile));
+	delete fc;
 }
 
 /*

@@ -201,7 +201,7 @@ std::string cmd_help(ServerSocket& sock)
 	sock << "  lcd_mon(lm) [on off]" << gLineTerm;
 	sock << "  list_break(lb)" << gLineTerm;
 	sock << "  load filename" << gLineTerm;
-	sock << "  model [m10 m102 t200 pc8201 m10 kc85]" << gLineTerm;
+	sock << "  model [m100 m102 t200 m10 pc8201 pc8300 kc85]" << gLineTerm;
 	sock << "  optrom [unload, filename]" << gLineTerm;
 	sock << "  out port, value" << gLineTerm;
 	sock << "  radix [10 or 16]" << gLineTerm;
@@ -730,6 +730,42 @@ Step command:  Single steps the CPU the specified
 				number of steps.
 =======================================================
 */
+// How long step / step_over wait for the processor (milliseconds)
+#define	STEP_TIMEOUT_MS			5000
+
+/*
+=======================================================
+Single step the processor once and wait for the step to
+finish.  The CPU thread finishes a step only outside an
+interrupt routine, so a routine that never returns (PC
+moved out of it, interrupts in a loop) would block the
+remote thread forever: give up after STEP_TIMEOUT_MS,
+stop the processor and return FALSE.
+=======================================================
+*/
+static int single_step_wait(void)
+{
+	int		wait;
+
+	lock_remote();
+	gSingleStep = 1;
+	unlock_remote();
+
+	for (wait = 0; gSingleStep && !gExitApp; wait++)
+	{
+		if (wait >= STEP_TIMEOUT_MS * 10)
+		{
+			lock_remote();
+			gSingleStep = 0;
+			gStopped = 1;
+			unlock_remote();
+			return FALSE;
+		}
+		remote_wait(0.0001);
+	}
+	return TRUE;
+}
+
 std::string cmd_step(ServerSocket& sock, std::string& args)
 {
 	int				value;
@@ -753,15 +789,12 @@ std::string cmd_step(ServerSocket& sock, std::string& args)
 	if (value < 0)
 		return gParamError;
 
-	// Loop for each step
-	for (c = 0; c < value; c++)
+	// Loop for each step.  Poll often: a 1 ms wait per step made a large
+	// count block the remote thread for minutes.
+	for (c = 0; c < value && !gExitApp && !gSocket.socketShutdown; c++)
 	{
-		lock_remote();
-		gSingleStep = 1;
-		unlock_remote();
-
-		while (gSingleStep)
-			remote_wait(0.001);
+		if (!single_step_wait())
+			return std::string("Step timed out: processor stopped") + gLineTerm + gOk;
 	}
 	
 	return gOk;
@@ -773,9 +806,12 @@ Step command:  Single steps the CPU the specified
 				number of steps.
 =======================================================
 */
+// How long step_over lets a CALL run before stopping it (milliseconds)
+#define	STEP_OVER_TIMEOUT_MS	STEP_TIMEOUT_MS
+
 std::string cmd_step_over(ServerSocket& sock, std::string& args)
 {
-	int				value, inst;
+	int				value, inst, wait_ms;
 	std::string 	next_arg;
 	std::string 	more_args;
 	int				c, addr;
@@ -797,7 +833,7 @@ std::string cmd_step_over(ServerSocket& sock, std::string& args)
 		return gParamError;
 
 	// Loop for each step
-	for (c = 0; c < value; c++)
+	for (c = 0; c < value && !gExitApp && !gSocket.socketShutdown; c++)
 	{
 		// Get the next instruction
 		addr = PC;
@@ -843,9 +879,22 @@ std::string cmd_step_over(ServerSocket& sock, std::string& args)
 			gStopped = 0;
 			unlock_remote();
 
-			// Wait for the processor to stop again
-			while (!gStopped)
+			// Wait for the processor to stop again.  A call that never
+			// returns (an RST 7 loop in erased memory, a program that
+			// runs on) would block the remote thread forever, so give up
+			// after a while and stop the processor where it is.
+			for (wait_ms = 0; !gStopped && !gExitApp; wait_ms++)
+			{
+				if (wait_ms >= STEP_OVER_TIMEOUT_MS)
+				{
+					lock_remote();
+					gStepOverBreak = 0;
+					gStopped = 1;
+					unlock_remote();
+					return std::string("Step over timed out: processor stopped") + gLineTerm + gOk;
+				}
 				remote_wait(0.001);
+			}
 
 //			gRemoteBreak[addr] = saveBrk;
 			gStepOverBreak = 0;
@@ -853,13 +902,8 @@ std::string cmd_step_over(ServerSocket& sock, std::string& args)
 		else
 		{
 			// Not a CALL or RST - process as single step
-			lock_remote();
-			gSingleStep = 1;
-			unlock_remote();
-
-			// Wait for single step to complete
-			while (gSingleStep)
-				remote_wait(0.001);
+			if (!single_step_wait())
+				return std::string("Step timed out: processor stopped") + gLineTerm + gOk;
 		}
 	}
 	
@@ -1984,7 +2028,7 @@ std::string cmd_model(ServerSocket& sock, std::string& args)
 	std::transform(more_args.begin(), more_args.end(), more_args.begin(), (int(*)(int)) std::tolower);
 
 	// Check wich model it is
-	if ((more_args == "m100") || (more_args == "t102"))
+	if (more_args == "m100")
 	{
 		if (gModel != MODEL_M100)
 			local_switch_model(MODEL_M100);
@@ -2013,6 +2057,11 @@ std::string cmd_model(ServerSocket& sock, std::string& args)
 	{
 		if (gModel != MODEL_KC85)
 			local_switch_model(MODEL_KC85);
+	}
+	else if (more_args == "pc8300")
+	{
+		if (gModel != MODEL_PC8300)
+			local_switch_model(MODEL_PC8300);
 	}
 	else
 		return gParamError;
@@ -2086,6 +2135,7 @@ void stringf(string& stgt,const char *sformat, ... )
     va_list marker;
     va_start(marker, sformat);
     DoFormatting(stgt, sformat, marker);
+    va_end(marker);
 }
 
 //=============================================================================
@@ -2095,6 +2145,7 @@ void stringfappend(string& stgt,const char *sformat, ... )
     va_list marker;
     va_start(marker, sformat);
     DoFormatting(sF, sformat, marker);
+    va_end(marker);
     stgt += sF;
 }
 
@@ -2713,7 +2764,7 @@ Routine to process TELNET bytes during subnegotiation.
 */
 void handle_telnet_sb(unsigned char ch)
 {
-	char	temp[10];
+	size_t	len;
 
 	switch (gSocket.sbState)
 	{
@@ -2732,52 +2783,112 @@ void handle_telnet_sb(unsigned char ch)
 
 	// Now we have the option byte, check for IS, etc
 	case 1:
-		switch (ch)
+		if (ch == TELNET_IAC)
 		{
-		// We receive the TELNET_IS byte.  Go get the parameter
-		case TELNET_IS:
-			gSocket.sbState = 2;
-			break;
-		
-		// Unknown...go back to non-telnet IAC mode
-		default:
+			// IAC SE (or other IAC) ends the subnegotiation
 			gSocket.sbState = 0;
-			gSocket.iacState = 0;
-			break;
+			gSocket.iacState = ch;
 		}
+		else if (ch == TELNET_IS)
+		{
+			// We receive the TELNET_IS byte.  Go get the parameter
+			gSocket.sbState = 2;
+		}
+		else
+		{
+			// Unknown...ignore the rest of the subnegotiation
+			gSocket.sbState = 3;
+		}
+		break;
 
 	// Receiving the option parameter
 	case 2:
-		switch (gSocket.sbOption)
+		// TELNET_IAC ends the parameter (IAC SE follows)
+		if (ch == TELNET_IAC)
 		{
-		// For TERMTYPE option, save terminal type to global string
-		case TELNET_TERMTYPE:
-			// Test if TELNET_IAC code during reception of terminal type
-			if (ch == TELNET_IAC)
-			{
+			if (gSocket.sbOption == TELNET_TERMTYPE)
 				printf("Term-type: %s\n", gTelnetTerminal);
-				gSocket.sbState = 0;
-				gSocket.iacState = ch;
-				break;
-			}
-
-			// Not TELNET_IAC, save to terminal-type
-			strcat(gTelnetTerminal, temp);
-			break;
-
-		// Other options not supported
-		default:
 			gSocket.sbState = 0;
-			gSocket.iacState = 0;
+			gSocket.iacState = ch;
 			break;
 		}
 
-	// Unknown case...abort back to non IAC mode
+		// For TERMTYPE option, save terminal type to global string
+		if (gSocket.sbOption == TELNET_TERMTYPE)
+		{
+			len = strlen(gTelnetTerminal);
+			if (len < sizeof(gTelnetTerminal) - 1)
+			{
+				gTelnetTerminal[len] = (char) ch;
+				gTelnetTerminal[len + 1] = 0;
+			}
+		}
+		break;
+
+	// Ignoring an unsupported subnegotiation until IAC SE
 	default:
-		gSocket.sbState = 0;
-		gSocket.iacState = 0;
+		if (ch == TELNET_IAC)
+		{
+			gSocket.sbState = 0;
+			gSocket.iacState = ch;
+		}
 		break;
 	}
+}
+
+/*
+=======================================================
+Routine to process the data of one read in raw (non
+telnet) mode.  Each read has always been one command
+with no line ending, which is what existing clients
+send.  A client that ends its commands with CR/LF (nc,
+a script writing lines) gets them stripped, and several
+lines in one read run one after the other, their replies
+joined by the line terminator.
+=======================================================
+*/
+std::string process_command(ServerSocket& sock, char *sockdata, int len,
+		int console);
+
+std::string process_raw_commands(ServerSocket& sock, char *sockData, int len)
+{
+	std::string		data(sockData, len > 0 ? len : 0);
+	std::string		ret, line;
+	size_t			start = 0, end;
+	int				count = 0;
+
+	// No line feed: one command, exactly as before
+	if (data.find('\n') == std::string::npos)
+	{
+		while (!data.empty() && data[data.length() - 1] == '\r')
+			data.erase(data.length() - 1);
+		return process_command(sock, (char *) data.c_str(), data.length(), FALSE);
+	}
+
+	while (start < data.length() && !gSocket.closeSocket)
+	{
+		end = data.find('\n', start);
+		if (end == std::string::npos)
+			end = data.length();
+		line = data.substr(start, end - start);
+		start = end + 1;
+		while (!line.empty() && line[line.length() - 1] == '\r')
+			line.erase(line.length() - 1);
+
+		// Blank lines between commands are skipped
+		if (line.empty())
+			continue;
+
+		if (count++ > 0)
+			ret += gLineTerm;
+		ret += process_command(sock, (char *) line.c_str(), line.length(), FALSE);
+	}
+
+	// Only blank lines: treat as an empty command (repeats "dis")
+	if (count == 0)
+		return process_command(sock, (char *) "", 0, FALSE);
+
+	return ret;
 }
 
 /*
@@ -2816,7 +2927,7 @@ int telnet_command_ready(ServerSocket& sock, std::string &cmd, char* sockData, i
 				case TELNET_AYT:
 					sprintf(temp, "%c%c", TELNET_IAC, TELNET_GA);
 					sock << temp;
-					gSocket.iacState = ch;
+					gSocket.iacState = 0;
 					continue;
 
 				default:
@@ -3215,11 +3326,19 @@ void* remote_control(void* arg)
 					std::string data;
 //					gSocket.openSock >> data;
 
-					len = gSocket.openSock.recv(sockData, sizeof(sockData));
+					// Leave room for the NUL: process_command treats the
+					// data as a C string
+					len = gSocket.openSock.recv(sockData, sizeof(sockData) - 1);
+					if (len < 0)
+						len = 0;
+					sockData[len] = 0;
 
 					if (gSocket.socketShutdown)
 						break;
-					ret = process_command(gSocket.openSock, sockData, len);
+					if (gSocket.telnet)
+						ret = process_command(gSocket.openSock, sockData, len);
+					else
+						ret = process_raw_commands(gSocket.openSock, sockData, len);
 
                     /* Test for exit / bye command to close the socket */
                     if (gSocket.closeSocket)
@@ -3306,7 +3425,7 @@ void* console_control(void* pArg)
 		}
 
 		// Test for enter
-		if (cmdLine[cmdLen-1] == '\n')
+		if ((cmdLen > 0) && (cmdLine[cmdLen-1] == '\n'))
 		{
 			// Remove enter from the command line
 			cmdLine[cmdLen-1] = '\0';

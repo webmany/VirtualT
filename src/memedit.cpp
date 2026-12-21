@@ -3901,7 +3901,7 @@ void T100_MemEditor::LoadRegionMarkers()
 			if (size > bufSize)
 			{
 				// Allocate a bigger buffer
-				delete pMarkerText;
+				delete[] pMarkerText;
 				pMarkerText = new char[size];
 				bufSize = size;
 				if (pMarkerText == NULL)
@@ -3959,7 +3959,7 @@ void T100_MemEditor::LoadRegionMarkers()
 		}
 
 		// Delete the marker text
-		delete pMarkerText;
+		delete[] pMarkerText;
 	}
 }
 

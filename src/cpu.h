@@ -159,15 +159,21 @@ the settings for ReMem support.
 
 #ifdef NO_REMEM
 
-#define SETPCINS16 {int pc=PC; PCL=gBaseMemory[pc++]; PCH=gBaseMemory[pc];}
-#define M			((HL>ROMSIZE&&HL<RAMBOTTOM)?0xFF:gBaseMemory[HL])
-#define INS			((PC>ROMSIZE&&PC<RAMBOTTOM)?0xFF:gBaseMemory[PC])
-#define INS_INC		gBaseMemory[PC]; INCPC;
-#define NXTINS		((PC+1>ROMSIZE&&PC<RAMBOTTOM)?0xFF:gBaseMemory[PC+1])
-#define INS16		(((int)gBaseMemory[PC])|((int)gBaseMemory[PC+1]<<8))
-#define MEM(x)		((x>ROMSIZE&&x<RAMBOTTOM)?0xFF:gBaseMemory[x])
-#define MEM16(x)	(((ushort)MEM(x))|((ushort)MEM(x+1))<<8)
-#define	MEMSET(a,v)	{if(a>=ROMSIZE) gBaseMemory[a] = v; }
+/* Addresses wrap at 64K like the 8085's (PC+1 or SP+1 at FFFFh is 0000h),
+   and the gap between the ROM and the bottom of the installed RAM reads
+   FFh, starting at the first address above the ROM. */
+#define	A16(x)		((unsigned short) (x))
+#define	NORAM(x)	(A16(x)>=ROMSIZE&&A16(x)<RAMBOTTOM)
+#define	RDMEM(x)	(NORAM(x)?0xFF:gBaseMemory[A16(x)])
+#define SETPCINS16 {unsigned short pc=PC; PCL=RDMEM(pc); PCH=RDMEM(pc+1);}
+#define M			RDMEM(HL)
+#define INS			RDMEM(PC)
+#define INS_INC		RDMEM(PC); INCPC;
+#define NXTINS		RDMEM(PC+1)
+#define INS16		(((int)RDMEM(PC))|((int)RDMEM(PC+1)<<8))
+#define MEM(x)		RDMEM(x)
+#define MEM16(x)	(((ushort)MEM(x))|((ushort)MEM((x)+1))<<8)
+#define	MEMSET(a,v)	{if(A16(a)>=RAMBOTTOM) gBaseMemory[A16(a)] = v; }
 
 #else
 

@@ -1320,8 +1320,9 @@ int process_args(int argc, char **argv)
 
 	for (i = 0; i < argc; i++)
 	{
-		// Seach for trace flag
-		if (!strcmp(argv[i], "-t"))
+		// Seach for trace flag.  -t used to turn on trace too, but it
+		// is the telnet flag (below) and tracing writes trace.txt
+		if (!strcmp(argv[i], "-trace"))
 		{
 			trace = 1;				/* Turn on trace mode */
 			tracefile = fopen("trace.txt", "w+");
@@ -1331,16 +1332,22 @@ int process_args(int argc, char **argv)
 		if (!strcmp(argv[i], "-nogui"))
 			gNoGUI = 1;
 
-		if (!strcmp(argv[i], "-t"))
+		// Search for socket telnet mode flag
+		if (!strcmp(argv[i], "-t") || !strcmp(argv[i], "-telnet"))
 			set_remote_cmdline_telnet(TRUE);
 
-		// Search for Socket Port flag
-		if (!strncmp(argv[i], "-p", 2))
+		// Search for Socket Port flag: -p port or -pport.  The Finder
+		// passes macOS apps a -psn_... process serial number: not a port.
+		if (!strncmp(argv[i], "-p", 2) && strncmp(argv[i], "-psn", 4))
 		{
-			// Check if port number is part of flag
+			const char	*pPort;
+			char		*pEnd;
+			long		port;
+
 			if (strlen(argv[i]) != 2)
 			{
-				set_remote_cmdline_port(atoi(&argv[i][2]));
+				// Check if port number is part of flag
+				pPort = &argv[i][2];
 			}
 			else
 			{
@@ -1350,12 +1357,17 @@ int process_args(int argc, char **argv)
 					printf("%s: -p port not specified\n", argv[0]);
 					return 1;
 				}
-				else
-				{
-					set_remote_cmdline_port(atoi(argv[i+1]));
-					i++;
-				}
+				pPort = argv[++i];
 			}
+
+			// The port must be a whole number from 1 to 65535
+			port = strtol(pPort, &pEnd, 10);
+			if ((*pPort == '\0') || (*pEnd != '\0') || (port < 1) || (port > 65535))
+			{
+				printf("%s: invalid port '%s' (use 1 to 65535)\n", argv[0], pPort);
+				return 1;
+			}
+			set_remote_cmdline_port((int) port);
 		}
 	}
 
@@ -1449,34 +1461,29 @@ void setup_working_path(char **argv)
 	if (!found)
 	{
 		/* Recursively search up the path looking for a ROMs directory */
-		i = strlen(argv[0])-1;
-		strcpy(temp, argv[0]);
-		while (!found)
+		strncpy(temp, argv[0], sizeof(temp) - 6);
+		temp[sizeof(temp) - 6] = 0;
+		i = strlen(temp)-1;
+		while (!found && (i >= 0))
 		{
 			// Find last '/' in path to remove app name from the path
-			while ((argv[0][i] != '/') && (i > 0))
+			while ((i > 0) && (temp[i] != '/'))
 				i--;
-			if (i < 0)
+			if (temp[i] != '/')
 				break;
 			temp[i+1] = 0;
 
 			/* Now append "ROMs" and check if the directory exists */
 			strcat(temp, "ROMs");
-			if (stat(temp, &romStat) == 0)
+			if ((stat(temp, &romStat) == 0) && S_ISDIR(romStat.st_mode))
 			{
-				if (S_ISDIR(romStat.st_mode))
-				{
-					found = TRUE;
-					strncpy(path, argv[0], i+1);
-					path[i+1] = 0;
-				}
-				i--;
+				found = TRUE;
+				strncpy(path, temp, i+1);
+				path[i+1] = 0;
 			}
-			else
-			{
-				/* Not this directory segment...skip the '/' and find next higher */
-				i--;
-			}
+
+			/* Not this directory segment...skip the '/' and find next higher */
+			i--;
 		}
 	}
 #endif

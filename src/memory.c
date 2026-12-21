@@ -14,6 +14,7 @@ memory.c
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <errno.h>
 
 #include "VirtualT.h"
 #include "m100emu.h"
@@ -116,19 +117,21 @@ unsigned char get_memory8(unsigned short address)
 		}
 	}
 	else
-		return (address>ROMSIZE&&address<RAMBOTTOM)? 0xFF:gBaseMemory[address];
+		return (address>=ROMSIZE&&address<RAMBOTTOM)? 0xFF:gBaseMemory[address];
 }
 
 unsigned short get_memory16(unsigned short address)
 {
 	if (gReMem)
 	{
+		unsigned short next = (unsigned short) (address + 1);	/* wraps at 64K */
+
 		if (gRex)
-			return rex_read(address) | (rex_read(address+1) << 8);
-		return gMemory[address>>10][address&0x3FF] + (gMemory[(address+1)>>10][(address+1)&0x3FF] << 8);
+			return rex_read(address) | (rex_read(next) << 8);
+		return gMemory[address>>10][address&0x3FF] + (gMemory[next>>10][next&0x3FF] << 8);
 	}
 	else
-		return (address>ROMSIZE&&address<RAMBOTTOM)? 0xFFFF: gBaseMemory[address] + (gBaseMemory[address+1] << 8);
+		return get_memory8(address) | (get_memory8((unsigned short) (address + 1)) << 8);
 }
 
 void set_memory8(unsigned short address, unsigned char data)
@@ -1320,20 +1323,26 @@ void load_remem_ram(void)
 	int		empty = 1;
 	int		readlen;
 
-	/* Open ReMem file */
-	fd = fopen(mem_setup.remem_file, "rb+");
+	/* Without the ReMem memory there is nothing to load into */
+	if ((gReMemRam == NULL) || (gReMemFlash1.pFlash == NULL) ||
+		(gReMemFlash2.pFlash == NULL))
+		return;
 
-	/* Print error if unable to open the file */
-	if (fd == NULL)
+	/* Open ReMem file */
+	fd = fopen(mem_setup.remem_file, "rb");
+
+	/* Print error if unable to open the file.  A file that does not exist
+	   yet (the first run with ReMem) is not an error: the flash is set up
+	   from the system ROM below and the file is written on exit. */
+	if ((fd == NULL) && (errno != ENOENT))
 	{
 		char  msg[300];
 		snprintf(msg, sizeof(msg), "Could not open Remem file %s", mem_setup.remem_file);
 		show_error(msg);
-		return;
 	}
 
 	/* Check if file opened successfully */
-	if ((fd != 0) && (gReMemFlash1.pFlash != NULL) && (gReMemFlash2.pFlash != NULL))
+	if (fd != NULL)
 	{
 		size = 1024 * 2048;		/* Copy 2 meg of RAM & FLASH */
 
@@ -1356,13 +1365,15 @@ void load_remem_ram(void)
 	{
 		for (x = 0; x < 10; x++)
 		{
-			/* Check for any non-zero bytes in normal ROM area */
-			if (gReMemFlash1.pFlash[x] != 0)
+			/* Check for programmed bytes in normal ROM area.  Erased
+			   flash reads FFh; a zero-filled file reads 00h. */
+			if ((gReMemFlash1.pFlash[x] != 0) &&
+				((unsigned char) gReMemFlash1.pFlash[x] != 0xFF))
 				empty = 0;
 		}
 	}
 
-	if (empty)
+	if (empty && (gReMemFlash1.pFlash != NULL))
 	{
 		/* Rom area is empty - initialize with SYSROM */
 		for (x = 0; x < ROMSIZE; x++)
@@ -1370,7 +1381,7 @@ void load_remem_ram(void)
 	}
 
 	/* Initalize MsplanROM area */
-	if (gModel == MODEL_T200)
+	if ((gModel == MODEL_T200) && (gReMemFlash1.pFlash != NULL))
 		for (x = 0; x < sizeof(gMsplanROM); x++)
 			gReMemFlash1.pFlash[0x10000 + x] = gMsplanROM[x];
 }
@@ -1396,12 +1407,16 @@ void load_rampac_ram(void)
 	int		readlen;
 
 	/* Open Rampac file */
-	fd = fopen(mem_setup.rampac_file, "rb+");
+	fd = fopen(mem_setup.rampac_file, "rb");
 
-	/* Print error if unable to open the file */
+	/* Print error if unable to open the file.  A file that does not exist
+	   yet (the first run with this memory option) is not an error: the
+	   memory starts empty and the file is written on exit. */
 	if (fd == NULL)
 	{
 		char  msg[300];
+		if (errno == ENOENT)
+			return;
 		snprintf(msg, sizeof(msg), "Could not open Rampac file %s", mem_setup.rampac_file);
 		show_error(msg);
 		return;
@@ -1433,19 +1448,30 @@ void load_rex_flash(void)
 	int		readlen;
 
 	/* Open ReMem file */
-	fd = fopen(mem_setup.rex_flash_file, "rb+");
+	fd = fopen(mem_setup.rex_flash_file, "rb");
 
-	/* Print error if unable to open the file */
+	/* Print error if unable to open the file.  A file that does not exist
+	   yet (the first run with this memory option) is not an error: the
+	   memory starts empty and the file is written on exit. */
 	if (fd == NULL)
 	{
 		char  msg[300];
+		if (errno == ENOENT)
+			return;
 		snprintf(msg, sizeof(msg), "Could not open REX file %s", mem_setup.rex_flash_file);
 		show_error(msg);
 		return;
 	}
 
+	/* Without the REX flash memory there is nothing to load into */
+	if (gRexFlash.pFlash == NULL)
+	{
+		fclose(fd);
+		return;
+	}
+
 	/* Check if file opened successfully */
-	if ((fd != 0) && (gRexFlash.pFlash != NULL))
+	if (fd != 0)
 	{
 		size = 1024 * 1024;		/* Copy 1 meg of FLASH */
 
@@ -1473,12 +1499,16 @@ void load_rex2_ram(void)
 	int		readlen;
 
 	/* Open ReMem file */
-	fd = fopen(mem_setup.rex2_ram_file, "rb+");
+	fd = fopen(mem_setup.rex2_ram_file, "rb");
 
-	/* Print error if unable to open the file */
+	/* Print error if unable to open the file.  A file that does not exist
+	   yet (the first run with this memory option) is not an error: the
+	   memory starts empty and the file is written on exit. */
 	if (fd == NULL)
 	{
 		char  msg[300];
+		if (errno == ENOENT)
+			return;
 		snprintf(msg, sizeof(msg), "Could not open REX2 RAM file %s", mem_setup.rex2_ram_file);
 		show_error(msg);
 		return;
@@ -2253,7 +2283,7 @@ int amd_flash_write(amd_flash_t *pFlash, unsigned int address, unsigned char dat
 
 			/* Erase the Flash */
 			ptr = pFlash->pFlash;
-			for (c = 0; c < 2048 * 1024; c++)
+			for (c = 0; c < pFlash->iFlashSize; c++)
 				*ptr++ = 0xFF;
 
 			retval = AMD_ACTION_ERASING;
@@ -2289,7 +2319,8 @@ int amd_flash_write(amd_flash_t *pFlash, unsigned int address, unsigned char dat
 			}
 			else
 			{
-				sectOffset = address & 0xFFF000;
+				/* Sectors 1 and 2 are 8K, at 0x4000 and 0x6000 */
+				sectOffset = address & 0xFFE000;
 				sectSize = 8192;
 			}
 		}
@@ -2299,6 +2330,11 @@ int amd_flash_write(amd_flash_t *pFlash, unsigned int address, unsigned char dat
 			sectOffset = address & 0xFF0000;
 			sectSize = 0x10000;
 		}
+
+		/* A sector past the end of this part erases nothing */
+		if (sectOffset + sectSize > pFlash->iFlashSize)
+			sectSize = sectOffset < pFlash->iFlashSize ?
+				pFlash->iFlashSize - sectOffset : 0;
 
 		/* Point to the correct memory space */
 		ptr = pFlash->pFlash + sectOffset;
@@ -2317,6 +2353,7 @@ int amd_flash_write(amd_flash_t *pFlash, unsigned int address, unsigned char dat
 	case FLASH_STATE_CHIP_ERASE:
 	case FLASH_STATE_SECT_ERASE:
 		retval = AMD_ACTION_BUSY;
+		break;
 
 	default:
 		pFlash->iFlashState = FLASH_STATE_RO;
@@ -3138,7 +3175,7 @@ unsigned char rex_read(unsigned short address)
 	else
 	{
 		if (address & 0x8000)
-			return (address>ROMSIZE&&address<RAMBOTTOM)? 0xFF : gBaseMemory[address];
+			return (address>=ROMSIZE&&address<RAMBOTTOM)? 0xFF : gBaseMemory[address];
 	}
 
 	// If the RexFlash is busy, we need to process the timer
