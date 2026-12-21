@@ -151,7 +151,7 @@ the settings for ReMem support.
 #undef	NXTINS
 #undef	INS16
 #undef	MEM
-#undef	MDM16
+#undef	MEM16
 #undef	MEMSET
 #undef	INS_INC
 
