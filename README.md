@@ -4,7 +4,7 @@ VirtualT emulates the Tandy TRS-80 Model 100, Tandy 102, Tandy 200,
 NEC PC-8201A, PC-8300, Kyotronic KC-85 and Olivetti M10 laptops, with an IDE, assembler,
 debugger, peripheral emulation and a socket interface for remote control.
 It was written by Ken Pettit; version 1.7 (2015) is the last upstream
-release, and this fork is version 1.8.3. The full manual is in [doc/](doc/) and the change history in
+release, and this fork is version 1.8.4. The full manual is in [doc/](doc/) and the change history in
 [release.txt](release.txt).
 
 This fork keeps VirtualT building and running on current Linux (X11 and
@@ -14,12 +14,12 @@ Wayland), macOS and Windows and adds REX# support.
 
 The [releases page](https://github.com/webmany/VirtualT/releases) has:
 
-- `VirtualT-1.8.3-macos-universal.zip`: macOS 11 or later, Apple silicon
+- `VirtualT-1.8.4-macos-universal.zip`: macOS 11 or later, Apple silicon
   and Intel;
-- `VirtualT-1.8.3-windows-x64-setup.exe` and
-  `VirtualT-1.8.3-windows-x86-setup.exe`: installers for 64-bit and 32-bit
+- `VirtualT-1.8.4-windows-x64-setup.exe` and
+  `VirtualT-1.8.4-windows-x86-setup.exe`: installers for 64-bit and 32-bit
   Windows, tested on Windows 10;
-- `VirtualT-1.8.3-windows-x64.zip` and `VirtualT-1.8.3-windows-x86.zip`:
+- `VirtualT-1.8.4-windows-x64.zip` and `VirtualT-1.8.4-windows-x86.zip`:
   the same Windows programs without an installer.
 
 The Windows installer needs no administrator rights: it installs VirtualT
@@ -34,7 +34,7 @@ start VirtualT from that folder, since VirtualT keeps its ROM, RAM and
 flash files in the folder it is started from:
 
 ```bash
-cd VirtualT-1.8.3-macos-universal
+cd VirtualT-1.8.4-macos-universal
 ./virtualt
 ```
 
@@ -42,7 +42,7 @@ The macOS binaries are ad-hoc signed, not notarized. If macOS blocks them
 after the download, clear the quarantine flag once:
 
 ```bash
-xattr -dr com.apple.quarantine VirtualT-1.8.3-macos-universal
+xattr -dr com.apple.quarantine VirtualT-1.8.4-macos-universal
 ```
 
 The Windows programs and installers aren't signed either, so Windows
@@ -231,6 +231,21 @@ On Linux, build from source (below).
   took. On Windows, closing the serial port also leaked its two thread
   handles and an event, and VirtualT could hang at exit waiting for the
   serial threads.
+- **Programs that draw straight to the LCD run at the right speed.** The
+  LCD's 14 us busy time was measured with the host's clock, but the
+  emulated CPU runs in bursts much faster than real time, so a program
+  waiting for the LCD used up many times the cycles it should have. It is
+  now counted in emulated cycles.
+- **Timer interrupt (RST 7.5) at the right rate.** On Linux and macOS it
+  came about 121 times a second, half as often as it should. It now uses
+  the same period as on Windows, and lateness no longer adds up; measured
+  on Linux, it comes about 242 times a second.
+- **Memory and remote control fixes.** Overlong socket commands, telnet
+  options, Intel HEX files, BASIC files and file names could overrun their
+  buffers, and SP or PC at FFFFh could write past the emulated memory.
+  `step` and `step_over` could hang the remote port; they now give up
+  after about 5 seconds. Missing RamPac, ReMem and REX files start as
+  empty memory without an error.
 
 ## TDock VGA
 
@@ -366,7 +381,7 @@ that come with Windows, including the Universal C Runtime that Windows 10
 and 11 have built in.
 
 `make WIN=64 installer` (or `WIN=32`) also builds an installer,
-`win64/VirtualT-1.8.3-windows-x64-setup.exe`, with NSIS 3
+`win64/VirtualT-1.8.4-windows-x64-setup.exe`, with NSIS 3
 (`brew install makensis`, or your distribution's `nsis` package; set
 `MAKENSIS` if it has another name). The script is
 `installer/virtualt.nsi`. It installs for the current user without

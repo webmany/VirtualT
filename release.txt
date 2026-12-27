@@ -6,6 +6,35 @@ VirtualT Release.txt
 This file lists the changes and additions for each of the versions of VirtualT since v0.3
 
 =====================
+v1.8.4 (webmany fork)
+=====================
+
+1.  LCD speed: the LCD's busy time was measured with the host's clock, so
+    programs that draw straight to the LCD ran much too slowly.  It is now
+    counted in emulated CPU cycles.
+
+2.  Timer interrupt (RST 7.5): on Linux and macOS it ran at about half its
+    proper rate.  It now uses the same period as Windows, and interrupts
+    noticed late no longer make the following ones late too.
+
+3.  Memory fixes: SP or PC at FFFFh could write past the emulated memory;
+    AMD flash erase used wrong sizes and limits; the Intel HEX, .DO and
+    BASIC loaders now check their bounds; the BASIC tokenizer's line links,
+    blank lines and line order are fixed.
+
+4.  Remote control: overlong commands and telnet options could overrun
+    buffers; step and step_over stop after about 5 seconds instead of
+    hanging the port; raw commands may end in CR/LF, several at a time;
+    "model" accepts t102 and pc8300.
+
+5.  ReMem starts on a new setup by copying the system ROM into empty flash.
+    Missing RamPac, ReMem, REX and REX2 files start as empty memory with no
+    error dialog.
+
+6.  Command line: -p checks that the port is 1-65535, -trace turns on
+    tracing, and -t / -telnet turn on telnet.
+
+=====================
 v1.8.3 (webmany fork)
 =====================
 
