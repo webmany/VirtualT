@@ -9,6 +9,10 @@
 #include <errno.h>
 #include <fcntl.h>
 
+#if defined(WIN32) && !defined(SO_EXCLUSIVEADDRUSE)
+#define SO_EXCLUSIVEADDRUSE	((int) (~SO_REUSEADDR))		// only in winsock2.h
+#endif
+
 
 
 Socket::Socket() :
@@ -45,8 +49,15 @@ bool Socket::create()
 
 
   // TIME_WAIT - argh
+  // On Windows SO_REUSEADDR would let two programs listen on the same port,
+  // so ask for the opposite there (it doesn't have the TIME_WAIT problem)
   int on = 1;
-  if ( setsockopt ( m_sock, SOL_SOCKET, SO_REUSEADDR, ( const char* ) &on, sizeof ( on ) ) == -1 )
+#ifdef WIN32
+  if ( setsockopt ( m_sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+#else
+  if ( setsockopt ( m_sock, SOL_SOCKET, SO_REUSEADDR,
+#endif
+      ( const char* ) &on, sizeof ( on ) ) == -1 )
     return false;
 
 

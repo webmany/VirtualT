@@ -70,6 +70,7 @@
 #include "tpddserverlog.h"
 #include "serial.h"
 #include "tdock.h"
+#include "instance.h"
 #include <FL/fl_draw.H>
 
 extern "C" void vt_set_window_icon(void);
@@ -1291,7 +1292,7 @@ void cb_help (Fl_Widget* w, void*)
 	
 	#ifdef	__APPLE__
 	char helppath[255];
-	strcpy(helppath,path); strcat(helppath,"/doc/help.html");
+	strcpy(helppath,gBasePath); strcat(helppath,"/doc/help.html");
 	HelpWin->load(helppath);
 	#else
 	HelpWin->load("doc/help.html");
@@ -2298,6 +2299,13 @@ void init_display(void)
 	MainWin->fullscreen();
 #else	/* ZIPIT_Z2 */
 	MainWin = new Fl_Window(320, 240, "Virtual T");
+	if (gInstance > 1)
+	{
+		// Tell the copies apart when several are running
+		char	title[32];
+		sprintf(title, "Virtual T (%d)", gInstance);
+		MainWin->copy_label(title);
+	}
 
 	// Check if we are running in full screen mode
 	if (MultFact == 5)

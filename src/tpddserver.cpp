@@ -58,6 +58,7 @@
 #include "periph.h"
 #include "memedit.h"
 #include "fileview.h"
+#include "instance.h"
 
 enum {
 	TPDD_STATE_IDLE = 0,
@@ -382,7 +383,7 @@ void tpdd_load_prefs(void* pContext)
 	char			rootDir[512];
 	VTTpddServer*	pServer;
 
-	virtualt_prefs.get("TpddServer_RootDir",  rootDir, path, sizeof(rootDir));
+	virtualt_prefs.get("TpddServer_RootDir",  rootDir, gBasePath, sizeof(rootDir));
 	pServer = (VTTpddServer *) pContext;
 	pServer->RootDir(rootDir);
 	virtualt_prefs.get("TpddServer_DiskImage",  rootDir, "", sizeof(rootDir));
@@ -575,7 +576,7 @@ VTTpddServer::VTTpddServer(void)
 
 	// Initialze the working dir and rootpath
 	m_curDir = "/";
-	m_sRootDir = path;
+	m_sRootDir = gBasePath;
 }
 
 /*

@@ -3373,6 +3373,8 @@ void* remote_control(void* arg)
 		{
 			gSocket.socketError  = TRUE;
 			gSocket.socketErrorMsg = e.description();
+			fprintf(stderr, "virtualt: remote control port %d: %s\n",
+				gSocket.socketPort, e.description().c_str());
 		}
 	}
 

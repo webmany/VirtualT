@@ -65,6 +65,7 @@
 #include "setup.h"
 #include "memory.h"
 #include "m100emu.h"
+#include "instance.h"
 #include "sound.h"
 #include "remote.h"
 #include "serial.h"
@@ -1328,7 +1329,23 @@ int process_args(int argc, char **argv)
 		if (!strcmp(argv[i], "-trace"))
 		{
 			trace = 1;				/* Turn on trace mode */
-			tracefile = fopen("trace.txt", "w+");
+		}
+
+		// Search for the number of the copy to run (see instance.cpp)
+		if (!strcmp(argv[i], "-instance"))
+		{
+			char	*pEnd = NULL;
+			long	num = 0;
+
+			if (i + 1 < argc)
+				num = strtol(argv[++i], &pEnd, 10);
+			if ((pEnd == NULL) || (*pEnd != '\0') || (num < 1) || (num > INSTANCE_MAX))
+			{
+				printf("%s: -instance needs a number from 1 to %d\n", argv[0], INSTANCE_MAX);
+				return 1;
+			}
+			gInstanceRequested = (int) num;
+			continue;
 		}
 
 		// Search for No-GUI flag
@@ -1513,6 +1530,16 @@ int main(int argc, char **argv)
 
 	setup_working_path(argv);	/* Create a working dir path */
 	setup_unix_signals();		/* Setup Unix signal handling */
+
+	if (!select_instance())		/* Get our own files if other copies are running */
+		return 1;
+	if (trace)
+	{
+		char	tracename[32] = "trace.txt";
+		if (gInstance > 1)
+			sprintf(tracename, "trace-%d.txt", gInstance);
+		tracefile = fopen(tracename, "w+");
+	}
 
 	// Added by JV for prefs
 	init_pref();				/* load user Menu preferences */

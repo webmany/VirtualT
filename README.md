@@ -52,6 +52,8 @@ On Linux, build from source (below).
 
 ## Changes in this fork
 
+- **Several copies at once**: each running copy keeps its own memory files
+  and settings. See *Running several copies at once* below.
 - **Builds on current Linux** (GCC 16, FLTK 1.4): fixes for build errors
   and for bugs the newer compiler warns about. A cleanup pass fixed
   `new[]`/`delete` mismatches, variables read before being set, unchecked
@@ -304,6 +306,33 @@ debug windows behave there.
 
 VirtualT uses the folder it is started from for its ROMs, RAM and flash
 files, so run it from a folder of its own, such as `~/.virtualt`.
+
+## Running several copies at once
+
+Start VirtualT again while it is running and a second copy opens, titled
+*Virtual T (2)*. Each copy has its own RAM, REX flash and other memory
+files, and its own settings, so they don't overwrite each other:
+
+- The first copy uses the usual settings and folder.
+- Copy 2 uses the folder `instance2` inside the usual one and its own
+  settings file, `virtualt-2.prefs`; copy 3 uses `instance3`, and so on.
+  They start as duplicates of the first copy's saved files, and are kept
+  for the next time.
+- A new copy starts with the host serial port off, since a port can't be
+  shared. If the remote control port is on in the settings, copy 2 uses the
+  next port up. A port given with `-p` is used as it is, so give each copy
+  a different one.
+
+A copy takes the lowest number free. To choose, use `-instance`, for
+example to open copy 2's files on their own:
+
+```bash
+virtualt -instance 2
+```
+
+On macOS, opening the app again only brings the running copy to the front.
+Use `open -n VirtualT.app` in Terminal to start another. To start a copy
+afresh, delete its `instance` folder and settings file while it is closed.
 
 ## Building on macOS
 
