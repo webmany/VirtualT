@@ -894,7 +894,13 @@ void check_interrupts(void)
 		IM |= 0x40;
 //		if(trace && tracefile != NULL)
 //			fprintf(tracefile,"RST 7.5 Issued diff = %d\n", (DWORD) (cycles - last_rst75));
-		last_rst75=cycles;
+		/* Interrupts are only checked every 1024 instructions or so, so this one
+		   is late.  Time the next from when it was due, or the lateness adds up
+		   and the timer runs slow; start afresh if a whole period was missed. */
+		if (cycles - last_rst75 < 2 * (UINT64) rst7cycles)
+			last_rst75 += rst7cycles;
+		else
+			last_rst75=cycles;
 	}
 
 	/* TRAP should be first */
@@ -1049,13 +1055,10 @@ void maint(void)
 			secsPeriod = 0;
 		}
 
-#ifdef WIN32
 		new_rst7cycles = (DWORD) (0.0039998 * oneSecCycleEstimate);	  /* 0.0039998 = 9830 / 2457600 */
-#else
+#ifndef WIN32
 		if (fullspeed == 3)
-			new_rst7cycles = (DWORD) (oneSecCycleEstimate / 256);	  /* Fullspeed sleeps twice as long */
-		else
-			new_rst7cycles = (DWORD) (oneSecCycleEstimate / 128);
+			new_rst7cycles /= 2;	  /* Its throttle period is twice as long, so the estimate is double */
 #endif
 
 		// Check if the rst7cycles needs to be updated.  We only update this every 3rd time through

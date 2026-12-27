@@ -77,8 +77,12 @@ extern int		sound_enable;
 extern int      fullspeed;
 extern volatile UINT64   cycles;
 extern volatile int			cycle_delta;
+/* When each LCD driver was last written, in emulated cycles.  It is busy for
+   14 us after that, 34 cycles at 2.4576 MHz.  (This was timed with the host's
+   clock, but the emulation runs in bursts much faster than real time, so a
+   program waiting for the LCD used up many times the cycles it should.) */
+#define LCD_BUSY_CYCLES	34
 volatile UINT64 lcdCycles[10] = {0,};
-double          lcdTime[10] = {0.0, };
 
 uint			lcdbits=0;
 unsigned long	gSpecialKeys = 0;
@@ -940,8 +944,7 @@ void out(uchar port, uchar val)
 				{
 					if (lcdbits & (1 << c))
 					{
-                        lcdCycles[c] = cycles;
-                        lcdTime[c] = hirestimer();
+                        lcdCycles[c] = cycles + cycle_delta;
 
 						/* Save page and column info for later use */
 						lcdpointers[c]=A;
@@ -975,8 +978,7 @@ void out(uchar port, uchar val)
 					if (lcdbits & (1 << c))
 					{
 						int maxPixels = 50;
-                        lcdCycles[c] = cycles;
-                        lcdTime[c] = hirestimer();
+                        lcdCycles[c] = cycles + cycle_delta;
 						if ((c == 4) || (c == 9))
 							maxPixels = 40;
 
@@ -1340,7 +1342,7 @@ int inport(uchar port)
 					{
 						/* Check if this driver is enabled */
 						if (lcdbits & (1 << c))
-							if (lcdTime[c]+.000014 > hirestimer())
+							if (lcdCycles[c] + LCD_BUSY_CYCLES > cycles + cycle_delta)
 			                    return (0x80);
 					}
 					return 64;
