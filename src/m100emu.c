@@ -1213,11 +1213,7 @@ void emulate(void)
 				}
 
 				/* Do maintenance tasks (Windows events, interrupts, etc.) */
-#ifdef __APPLE__
-				if(!(--nxtmaint)) 
-#else
 				if(!(--nxtmaint & 0x3FF)) 
-#endif
 				{
 					unlock_remote();
 					gOsDelay = nxtmaint == 0;
@@ -1276,11 +1272,7 @@ void emulate(void)
 				}
 
 				/* Do maintenance tasks (Windows events, interrupts, etc.) */
-#ifdef __APPLE__
-				if(!(--nxtmaint)) 
-#else
 				if(!(--nxtmaint & 0x3FF)) 
-#endif
 				{
 					unlock_remote();
 					gOsDelay = nxtmaint == 0;

@@ -20,6 +20,10 @@ v1.8.5 (webmany fork)
 3.  Remote control: a port that can't be opened is reported on stderr, and
     on Windows two programs can no longer listen on the same port.
 
+4.  macOS build only: the timer interrupt (RST 7.5) now runs at its proper
+    rate.  Interrupts were checked only once in each throttle period, so it
+    ran at about 72 a second instead of 250, even with 1.8.4's fix.
+
 =====================
 v1.8.4 (webmany fork)
 =====================

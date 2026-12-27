@@ -14,10 +14,8 @@ Wayland), macOS and Windows and adds REX# support.
 
 The [releases page](https://github.com/webmany/VirtualT/releases) has:
 
-- `VirtualT-1.8.3-macos-universal.zip`, in the
-  [1.8.3 release](https://github.com/webmany/VirtualT/releases/tag/v1.8.3):
-  macOS 11 or later, Apple silicon and Intel. Later versions have no macOS
-  build yet; build from source for those;
+- `VirtualT-1.8.5-macos-universal.zip`: macOS 11 or later, Apple silicon
+  and Intel;
 - `VirtualT-1.8.5-windows-x64-setup.exe` and
   `VirtualT-1.8.5-windows-x86-setup.exe`: installers for 64-bit and 32-bit
   Windows, tested on Windows 10;
@@ -36,7 +34,7 @@ start VirtualT from that folder, since VirtualT keeps its ROM, RAM and
 flash files in the folder it is started from:
 
 ```bash
-cd VirtualT-1.8.3-macos-universal
+cd VirtualT-1.8.5-macos-universal
 ./virtualt
 ```
 
@@ -44,7 +42,7 @@ The macOS binaries are ad-hoc signed, not notarized. If macOS blocks them
 after the download, clear the quarantine flag once:
 
 ```bash
-xattr -dr com.apple.quarantine VirtualT-1.8.3-macos-universal
+xattr -dr com.apple.quarantine VirtualT-1.8.5-macos-universal
 ```
 
 The Windows programs and installers aren't signed either, so Windows
@@ -244,6 +242,9 @@ On Linux, build from source (below).
   came about 121 times a second, half as often as it should. It now uses
   the same period as on Windows, and lateness no longer adds up; measured
   on Linux, it comes about 242 times a second.
+  On macOS that wasn't enough, since interrupts were checked only once in
+  each throttle period (about 72 a second); the 1.8.5 macOS build checks
+  them as often as the others do.
 - **Memory and remote control fixes.** Overlong socket commands, telnet
   options, Intel HEX files, BASIC files and file names could overrun their
   buffers, and SP or PC at FFFFh could write past the emulated memory.
