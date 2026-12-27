@@ -22,7 +22,7 @@
 ; SUCH DAMAGE.
 
 ; VirtualT Windows installer (NSIS 3).  Built by "make WIN=64 installer" or
-; "make WIN=32 installer", which pass VERSION (1.8.4), ARCH (x64 or x86),
+; "make WIN=32 installer", which pass VERSION (1.8.5), ARCH (x64 or x86),
 ; BINDIR (win64 or win32, relative to the top folder) and OUTFILE.
 ;
 ; On Windows VirtualT uses the folder it starts in as its emulation folder:
@@ -147,7 +147,7 @@ Section "Uninstall"
   ; The model folders hold the user's emulation data (RAM files, ROM copies,
   ; option ROMs, settings): ask first, and keep them in a silent uninstall
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
-    "Also delete your VirtualT emulation data (the RAM, ROM copies and settings in the M100, M102, T200, M10, PC8201, PC8300 and KC85 folders)?$\r$\n$\r$\nAny other files you saved in $INSTDIR are kept." \
+    "Also delete your VirtualT emulation data (the RAM, ROM copies and settings in the M100, M102, T200, M10, PC8201, PC8300 and KC85 folders, and in the instance folders of extra copies)?$\r$\n$\r$\nAny other files you saved in $INSTDIR are kept." \
     /SD IDNO IDNO keepdata
     RMDir /r "$INSTDIR\M100"
     RMDir /r "$INSTDIR\M102"
@@ -156,6 +156,12 @@ Section "Uninstall"
     RMDir /r "$INSTDIR\PC8201"
     RMDir /r "$INSTDIR\PC8300"
     RMDir /r "$INSTDIR\KC85"
+    ; the folders of second and later copies (src/instance.cpp)
+    StrCpy $0 2
+    ${While} $0 <= 99
+      RMDir /r "$INSTDIR\instance$0"
+      IntOp $0 $0 + 1
+    ${EndWhile}
   keepdata:
   ; removed only if nothing is left in it
   RMDir "$INSTDIR"

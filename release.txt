@@ -6,6 +6,21 @@ VirtualT Release.txt
 This file lists the changes and additions for each of the versions of VirtualT since v0.3
 
 =====================
+v1.8.5 (webmany fork)
+=====================
+
+1.  Several copies of VirtualT can run at the same time.  Each has its own
+    RAM, REX flash and other memory files and its own settings; before,
+    they overwrote each other's.  Copy 2 uses the folder instance2 inside
+    the usual one, and virtualt-2.prefs.  They start as duplicates of the
+    first copy's and are kept.  The window title shows the copy's number.
+
+2.  Command line: -instance N runs copy number N.
+
+3.  Remote control: a port that can't be opened is reported on stderr, and
+    on Windows two programs can no longer listen on the same port.
+
+=====================
 v1.8.4 (webmany fork)
 =====================
 
